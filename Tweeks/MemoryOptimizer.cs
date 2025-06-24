@@ -60,7 +60,9 @@ namespace SystemTweeks
             }
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
 
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true);
+            // Aggressive collection is not available on .NET Framework
+            // so we issue another forced collection instead
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
         }
 
         // Processes that should not be touched during memory cleanup
