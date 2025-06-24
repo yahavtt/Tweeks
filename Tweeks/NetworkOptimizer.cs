@@ -520,6 +520,88 @@ namespace SystemTweeks
                         }
                     }
                 }
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] Exception in GetGameServerIp: {ex.Message}");
+            }
+            return null;
+        }
+
+        // ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
+        private string TryDetectDiscordVoiceServer()
+        {
+            try
+            {
+                string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
+                var lines = GetNetstatLines("-ano -p udp -n", ref _lastNetstatUdp, ref _cachedNetstatUdp);
+                foreach (string procName in procNames)
+                {
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
+                    {
+                        string fallback = null;
+                        foreach (var line in lines)
+                        {
+                            var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (int.TryParse(parts[^1], out int pid) && pid == proc.Id)
+                                {
+                                    string remoteEndpoint = parts[2];
+                                    if (remoteEndpoint != "*:*" && TryExtractIp(remoteEndpoint, out IPAddress address))
+                                    {
+                                        if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                        {
+                                            if (TryExtractPort(remoteEndpoint, out int port))
+                                            {
+                                                if (port >= 50000 || port == 443)
+                                                    return address.ToString();
+                                                if (fallback == null && port > 1024 && port != 3478)
+                                                    fallback = address.ToString();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (fallback != null)
+                            return fallback;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private bool IsPrivateIp(IPAddress ipAddress)
+        {
+            if (ipAddress.AddressFamily == AddressFamily.InterNetwork)
+            {
+                byte[] octets = ipAddress.GetAddressBytes();
+                switch (octets[0])
+                {
+                    case 10:
+                    case 127:
+                        return true;
+                    case 172:
+                        return octets[1] >= 16 && octets[1] <= 31;
+                    case 192:
+                        return octets[1] == 168;
+                    default:
+                        return false;
+                }
+            }
+            else if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ipAddress.IsIPv6LinkLocal || ipAddress.IsIPv6SiteLocal || ipAddress.IsIPv6Multicast)
+                    return true;
+                byte[] b = ipAddress.GetAddressBytes();
+                return b[0] == 0xfc || b[0] == 0xfd; // fc00::/7 unique local
+            }
+            return false;
+
         {
             try
             {
@@ -630,6 +712,21 @@ namespace SystemTweeks
 
             return IPAddress.TryParse(ipPart, out address);
         }
+
+
+        private bool TryExtractPort(string endpoint, out int port)
+        {
+            port = 0;
+            if (string.IsNullOrWhiteSpace(endpoint))
+                return false;
+
+            int index = endpoint.LastIndexOf(':');
+            if (index < 0 || index + 1 >= endpoint.Length)
+                return false;
+
+            return int.TryParse(endpoint.Substring(index + 1), out port);
+        }
+
 
         private string[] GetNetstatLines(string args, ref DateTime lastTime, ref string[] cache)
         {
