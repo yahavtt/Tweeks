@@ -520,6 +520,7 @@ namespace SystemTweeks
                         }
                     }
                 }
+
             }
             catch (Exception ex)
             {
@@ -600,6 +601,101 @@ namespace SystemTweeks
                 return b[0] == 0xfc || b[0] == 0xfd; // fc00::/7 unique local
             }
             return false;
+
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = "-ano -p tcp",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(1500);
+
+                    foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 5 && parts[0].StartsWith("TCP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            {
+                                if (TryExtractIp(parts[2], out IPAddress address))
+                                {
+                                    if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                        return address.ToString();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] Exception in GetGameServerIp: {ex.Message}");
+            }
+            return null;
+        }
+
+        // ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
+        private string TryDetectDiscordVoiceServer()
+        {
+            try
+            {
+                string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
+                // Use numeric output to ensure we parse IP addresses correctly
+                var lines = GetNetstatLines("-ano -p udp -n", ref _lastNetstatUdp, ref _cachedNetstatUdp);
+                foreach (string procName in procNames)
+                {
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
+                    {
+                        foreach (var line in lines)
+                        {
+                            var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                {
+                                    string remoteEndpoint = parts[2];
+                                    if (TryExtractIp(remoteEndpoint, out IPAddress address))
+                                    {
+                                        if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                        {
+                                            return address.ToString();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private bool IsPrivateIp(IPAddress ipAddress)
+        {
+            byte[] octets = ipAddress.GetAddressBytes();
+            switch (octets[0])
+            {
+                case 10:
+                case 127:
+                    return true;
+                case 172:
+                    return octets[1] >= 16 && octets[1] <= 31;
+                case 192:
+                    return octets[1] == 168;
+                default:
+                    return false;
+            }
         }
 
         private bool TryExtractIp(string endpoint, out IPAddress address)
@@ -617,6 +713,7 @@ namespace SystemTweeks
             return IPAddress.TryParse(ipPart, out address);
         }
 
+
         private bool TryExtractPort(string endpoint, out int port)
         {
             port = 0;
@@ -629,6 +726,7 @@ namespace SystemTweeks
 
             return int.TryParse(endpoint.Substring(index + 1), out port);
         }
+
 
         private string[] GetNetstatLines(string args, ref DateTime lastTime, ref string[] cache)
         {
