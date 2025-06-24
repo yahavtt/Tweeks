@@ -8,6 +8,8 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Net.Http;
+using Newtonsoft.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -28,6 +30,10 @@ namespace SystemTweeks
         private readonly TimeSpan ProcessScanInterval = TimeSpan.FromSeconds(3);
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
+
+        private readonly ConcurrentDictionary<string, string> _appRegions = new ConcurrentDictionary<string, string>();
+        private readonly ConcurrentDictionary<string, string> _ipRegionCache = new ConcurrentDictionary<string, string>();
+        private readonly HttpClient _httpClient = new HttpClient();
 
         // ========== רשימת משחקים ואפליקציות ==========
         private readonly AppInfo[] Apps =
@@ -270,6 +276,7 @@ namespace SystemTweeks
                     {
                         activeServers.RemoveAll(t => t.Item1 == "Fortnite");
                         activeServers.Add(new Tuple<string, string[]>("Fortnite", new[] { ip }));
+                        await SetAppRegionAsync("Fortnite", ip);
                     }
                 }
 
@@ -281,6 +288,7 @@ namespace SystemTweeks
                     {
                         activeServers.RemoveAll(t => t.Item1 == "Counter-Strike 2");
                         activeServers.Add(new Tuple<string, string[]>("Counter-Strike 2", new[] { ip }));
+                        await SetAppRegionAsync("Counter-Strike 2", ip);
                     }
                 }
 
@@ -294,12 +302,20 @@ namespace SystemTweeks
                     {
                         // מצא IP של שרת קול – תן פינג אמיתי
                         activeServers.Add(new Tuple<string, string[]>("Discord", new[] { voiceIp }));
+                        await SetAppRegionAsync("Discord", voiceIp);
                     }
                     else
                     {
                         // לא נמצא IP של קול – פינג לשרת גיבוי (יותר דומה למציאות מה-6ms)
                         activeServers.Add(new Tuple<string, string[]>("Discord", new[] { "gateway.discord.gg" }));
                     }
+                }
+
+                foreach (var server in activeServers)
+                {
+                    var first = server.Item2.FirstOrDefault();
+                    if (IPAddress.TryParse(first, out _))
+                        _ = SetAppRegionAsync(server.Item1, first);
                 }
 
                 var monitorTasks = activeServers.Select(server => MonitorAppAsync(server.Item1, server.Item2));
@@ -433,6 +449,7 @@ namespace SystemTweeks
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
+                string regionTag = _appRegions.TryGetValue(app, out var region) ? $" [{region}]" : string.Empty;
                 bool isTimeout = !result.Item3 || result.Item2 < 0;
                 if (isTimeout)
                 {
@@ -440,9 +457,9 @@ namespace SystemTweeks
                         _consecutiveTimeouts[app] = 0;
                     _consecutiveTimeouts[app]++;
                     if (_consecutiveTimeouts[app] < 3)
-                        Console.WriteLine($"[-] {app,-12}: Retrying...");
+                        Console.WriteLine($"[-] {app,-12}{regionTag}: Retrying...");
                     else
-                        Console.WriteLine($"[X] {app,-12}: Timeout");
+                        Console.WriteLine($"[X] {app,-12}{regionTag}: Timeout");
                 }
                 else
                 {
@@ -450,7 +467,7 @@ namespace SystemTweeks
                     var avgPing = GetAveragePing(app);
                     var status = GetPingStatus(result.Item2);
                     var trend = GetPingTrend(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
+                    Console.WriteLine($"[√] {app,-12}{regionTag}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
                 }
             }
         }
@@ -751,6 +768,37 @@ namespace SystemTweeks
                 default:
                     return false;
             }
+        }
+
+        private async Task<string> GetRegionForIpAsync(string ip)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(ip)) return null;
+                if (_ipRegionCache.TryGetValue(ip, out var cached))
+                    return cached;
+
+                var url = $"http://ip-api.com/json/{ip}";
+                var json = await _httpClient.GetStringAsync(url);
+                dynamic data = JsonConvert.DeserializeObject(json);
+                if (data?.status == "success")
+                {
+                    string region = data.regionName;
+                    string country = data.country;
+                    string full = string.IsNullOrWhiteSpace(region) ? country : $"{region}, {country}";
+                    _ipRegionCache[ip] = full;
+                    return full;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private async Task SetAppRegionAsync(string app, string ip)
+        {
+            var region = await GetRegionForIpAsync(ip);
+            if (!string.IsNullOrEmpty(region))
+                _appRegions[app] = region;
         }
 
         private void OptimizeTcpAdvanced()
