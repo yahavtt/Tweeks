@@ -58,6 +58,8 @@ namespace SystemTweeks
             {
                 TrimProcessMemory(current);
             }
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
+
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true);
         }
 
@@ -314,3 +316,4 @@ namespace SystemTweeks
   
     }
 }
+
