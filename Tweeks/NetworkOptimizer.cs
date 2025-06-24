@@ -520,6 +520,15 @@ namespace SystemTweeks
                         }
                     }
                 }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] Exception in GetGameServerIp: {ex.Message}");
+            }
+            return null;
+        }
+
+        private string GetGameServerIp(int processId)
         {
             try
             {
