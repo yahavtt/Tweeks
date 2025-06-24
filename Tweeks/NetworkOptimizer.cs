@@ -271,6 +271,17 @@ namespace SystemTweeks
                     }
                 }
 
+                // אם Counter-Strike 2 פתוח – נסה לגלות את השרת האמיתי
+                if (runningApps.Contains("Counter-Strike 2"))
+                {
+                    var ip = TryDetectCounterStrikeServer();
+                    if (!string.IsNullOrEmpty(ip))
+                    {
+                        activeServers.RemoveAll(t => t.Item1 == "Counter-Strike 2");
+                        activeServers.Add(new Tuple<string, string[]>("Counter-Strike 2", new[] { ip }));
+                    }
+                }
+
                 // אם Discord פתוח – נסה לזהות שרת קול ולמדוד אליו פינג
                 if (runningApps.Contains("Discord"))
                 {
@@ -385,8 +396,15 @@ namespace SystemTweeks
                     {
                         using (var ping = new Ping())
                         {
-                            var reply = await ping.SendPingAsync(server, 700);
-                            return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                            var buffer = new byte[32];
+                            var times = new List<long>();
+                            for (int i = 0; i < 3; i++)
+                            {
+                                var reply = await ping.SendPingAsync(server, 500, buffer);
+                                if (reply.Status == IPStatus.Success)
+                                    times.Add(reply.RoundtripTime);
+                            }
+                            return times.Count > 0 ? (long)times.Average() : -1;
                         }
                     }
                     catch { return -1; }
@@ -507,6 +525,61 @@ namespace SystemTweeks
             {
                 Console.WriteLine($"[DEBUG] Exception in GetGameServerIp: {ex.Message}");
             }
+            return null;
+        }
+
+        // ===== זיהוי שרת Counter-Strike 2 מתוך התהליך (UDP) =====
+        private string TryDetectCounterStrikeServer()
+        {
+            try
+            {
+                string[] procNames = { "csgo", "csgo_osx64", "csgo_linux64", "cs2", "cs2.exe", "cs2_linux64", "cs2_osx64", "csgo2" };
+                foreach (string procName in procNames)
+                {
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
+                    {
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = "netstat.exe",
+                            Arguments = "-ano -p udp",
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            CreateNoWindow = true
+                        };
+
+                        using (var process = Process.Start(psi))
+                        {
+                            string output = process.StandardOutput.ReadToEnd();
+                            process.WaitForExit(1500);
+                            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+                            foreach (var line in lines)
+                            {
+                                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                                if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                    {
+                                        string remoteEndpoint = parts[2];
+                                        var ipPort = remoteEndpoint.Split(':');
+                                        if (ipPort.Length == 2)
+                                        {
+                                            string ip = ipPort[0];
+                                            if (IPAddress.TryParse(ip, out IPAddress address))
+                                            {
+                                                if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                                    return ip;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
             return null;
         }
 
