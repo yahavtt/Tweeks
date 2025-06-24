@@ -498,6 +498,7 @@ namespace SystemTweeks
             }
             return null;
         }
+
         private string GetGameServerIp(int processId, string[] netstatLines = null)
         {
             try
@@ -516,6 +517,37 @@ namespace SystemTweeks
                             {
                                 if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
                                     return ipPort[0];
+        private string GetGameServerIp(int processId)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = "-ano -p tcp",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(1500);
+
+                    foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 5 && parts[0].StartsWith("TCP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            {
+                                var ipPort = parts[2].Split(':');
+                                if (ipPort.Length == 2 && IPAddress.TryParse(ipPort[0], out IPAddress address))
+                                {
+                                    if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                        return ipPort[0];
+                                }
                             }
                         }
                     }
