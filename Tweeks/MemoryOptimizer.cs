@@ -19,6 +19,9 @@ namespace SystemTweeks
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minimumWorkingSetSize, IntPtr maximumWorkingSetSize);
+
         [StructLayout(LayoutKind.Sequential)]
         struct MEMORYSTATUSEX
         {
@@ -31,6 +34,31 @@ namespace SystemTweeks
             public ulong ullTotalVirtual;
             public ulong ullAvailVirtual;
             public ulong ullAvailExtendedVirtual;
+        }
+
+        private bool TrimProcessMemory(Process process)
+        {
+            bool trimmed = false;
+            try
+            {
+                if (EmptyWorkingSet(process.Handle))
+                    trimmed = true;
+                trimmed |= SetProcessWorkingSetSize(process.Handle, new IntPtr(-1), new IntPtr(-1));
+            }
+            catch
+            {
+                // ignore failures for protected processes
+            }
+            return trimmed;
+        }
+
+        private void TrimOwnProcess()
+        {
+            using (Process current = Process.GetCurrentProcess())
+            {
+                TrimProcessMemory(current);
+            }
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
         }
 
         // Processes that should not be touched during memory cleanup
@@ -88,7 +116,7 @@ namespace SystemTweeks
         /// <summary>
         /// Force memory cleanup from all user processes
         /// </summary>
-        public void CleanUpMemory()
+        public void CleanUpMemory(long minProcessMemoryMB = 50)
         {
             ulong availMemBefore = GetAvailableMemory();
             ulong totalMem = GetTotalRamBytes();
@@ -112,9 +140,9 @@ namespace SystemTweeks
                 {
                     if (process.SessionId == 0) continue;
                     if (ExcludedProcesses.Contains(process.ProcessName)) continue;
-                    if (process.WorkingSet64 < 50 * 1024 * 1024) continue;
+                    if (process.WorkingSet64 < minProcessMemoryMB * 1024 * 1024) continue;
 
-                    if (EmptyWorkingSet(process.Handle))
+                    if (TrimProcessMemory(process))
                         cleanedProcesses++;
                 }
                 catch (Exception ex)
@@ -128,6 +156,7 @@ namespace SystemTweeks
             }
 
             ulong availMemAfter = GetAvailableMemory();
+            TrimOwnProcess();
             double freedMB = (availMemAfter > availMemBefore) ? ((availMemAfter - availMemBefore) / 1024.0 / 1024.0) : 0;
 
             WriteColored($" [+] Memory cleanup complete. Cleaned {cleanedProcesses} processes.", ConsoleColor.Green);
@@ -152,8 +181,7 @@ namespace SystemTweeks
                 {
                     if (process.SessionId == 0) continue;
                     if (ExcludedProcesses.Contains(process.ProcessName)) continue;
-
-                    if (EmptyWorkingSet(process.Handle))
+                    if (TrimProcessMemory(process))
                     {
                         cleanedProcesses++;
                     }
@@ -174,6 +202,7 @@ namespace SystemTweeks
                 WriteColored(" [!] Warning: Failed to read memory status after cleanup.", ConsoleColor.Yellow);
             }
 
+            TrimOwnProcess();
             double freedMB = (after > before) ? ((after - before) / 1024.0 / 1024.0) : 0;
 
             WriteColored($" [+] Memory cleanup complete. Cleaned {cleanedProcesses} processes.", ConsoleColor.Green);
@@ -263,7 +292,7 @@ namespace SystemTweeks
                         if (ExcludedProcesses.Contains(process.ProcessName)) continue;
                         if (process.WorkingSet64 < 100 * 1024 * 1024) continue;
 
-                        if (EmptyWorkingSet(process.Handle))
+                        if (TrimProcessMemory(process))
                             cleanedProcesses++;
                     }
                     catch { }
@@ -276,6 +305,7 @@ namespace SystemTweeks
                 ulong after = GetAvailableMemory();
                 double freedMB = (after > before) ? ((after - before) / 1024.0 / 1024.0) : 0;
 
+                TrimOwnProcess();
                 WriteColored($" [+] Selective cleanup complete. Cleaned {cleanedProcesses} heavy processes.", ConsoleColor.Green);
                 WriteColored($" [+] Freed approximately {freedMB:F2} MB of RAM.", ConsoleColor.Green);
             }
