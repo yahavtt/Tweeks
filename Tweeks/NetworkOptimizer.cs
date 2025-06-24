@@ -82,8 +82,8 @@ namespace SystemTweeks
             },
             new AppInfo
             {
-                Name = "CS:GO",
-                ProcessNames = new[] { "csgo", "csgo_osx64", "csgo_linux64" },
+                Name = "Counter-Strike",
+                ProcessNames = new[] { "csgo", "csgo_osx64", "csgo_linux64", "cs2", "cs2.exe" },
                 Servers = new[]
                 {
                     "185.25.182.23", // EU Official
