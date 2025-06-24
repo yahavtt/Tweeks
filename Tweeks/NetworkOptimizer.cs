@@ -26,6 +26,10 @@ namespace SystemTweeks
         private readonly TimeSpan ProcessScanInterval = TimeSpan.FromSeconds(3);
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
+        private DateTime _lastNetstatTcp = DateTime.MinValue;
+        private string[] _cachedNetstatTcp;
+        private DateTime _lastNetstatUdp = DateTime.MinValue;
+        private string[] _cachedNetstatUdp;
 
         // ========== רשימת משחקים ואפליקציות ==========
         private readonly AppInfo[] Apps =
@@ -333,8 +337,11 @@ namespace SystemTweeks
             lock (_cacheLock)
             {
                 if (_cache.TryGetValue(cacheKey, out var cached) && cached is CacheItem<HashSet<string>> cacheItem)
+                {
                     if (DateTime.UtcNow < cacheItem.Expiry)
                         return cacheItem.Value;
+                    _cache.Remove(cacheKey);
+                }
             }
             var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
@@ -372,28 +379,35 @@ namespace SystemTweeks
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
-            for (int tries = 0; tries < 2; tries++)
+            const int attempts = 3;
+            long best = long.MaxValue;
+            for (int i = 0; i < attempts; i++)
             {
-                var pingTasks = servers.Select(async server =>
+                var tasks = servers.Select(server => SendPingAsync(server)).ToArray();
+                var results = await Task.WhenAll(tasks);
+                var good = results.Where(r => r > 0).ToArray();
+                if (good.Length > 0)
                 {
-                    try
-                    {
-                        using (var ping = new Ping())
-                        {
-                            var reply = await ping.SendPingAsync(server, 700);
-                            return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
-                        }
-                    }
-                    catch { return -1; }
-                });
-
-                var results = await Task.WhenAll(pingTasks);
-                var good = results.Where(r => r > 0).OrderBy(r => r).ToArray();
-
-                if (good.Length > 0) return good[0];
-                await Task.Delay(250);
+                    long localBest = good.Min();
+                    if (localBest < best) best = localBest;
+                    if (best <= 15) break;
+                }
+                await Task.Delay(100);
             }
-            return -1;
+            return best == long.MaxValue ? -1 : best;
+        }
+
+        private async Task<long> SendPingAsync(string server)
+        {
+            try
+            {
+                using (var ping = new Ping())
+                {
+                    var reply = await ping.SendPingAsync(server, 700);
+                    return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                }
+            }
+            catch { return -1; }
         }
 
         private void UpdatePingHistory(string name, long pingValue)
@@ -468,13 +482,12 @@ namespace SystemTweeks
             {
                 var procs = Process.GetProcessesByName("FortniteClient-Win64-Shipping");
                 if (procs.Length == 0) procs = Process.GetProcessesByName("FortniteLauncher");
+                var lines = GetNetstatLines("-ano -p tcp", ref _lastNetstatTcp, ref _cachedNetstatTcp);
                 foreach (var proc in procs)
                 {
-                    Console.WriteLine($"[DEBUG] Checking process: {proc.ProcessName}, ID: {proc.Id}");
-                    var serverIp = GetGameServerIp(proc.Id);
+                    var serverIp = GetGameServerIp(proc.Id, lines);
                     if (!string.IsNullOrEmpty(serverIp))
                     {
-                        Console.WriteLine($"[DEBUG] Found server IP: {serverIp}");
                         return serverIp;
                     }
                 }
@@ -485,37 +498,24 @@ namespace SystemTweeks
             }
             return null;
         }
-        private string GetGameServerIp(int processId)
+        private string GetGameServerIp(int processId, string[] netstatLines = null)
         {
             try
             {
-                var psi = new ProcessStartInfo
+                if (netstatLines == null)
+                    netstatLines = GetNetstatLines("-ano -p tcp", ref _lastNetstatTcp, ref _cachedNetstatTcp);
+                foreach (var line in netstatLines)
                 {
-                    FileName = "netstat.exe",
-                    Arguments = "-ano -p tcp",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-
-                using (var proc = Process.Start(psi))
-                {
-                    string output = proc.StandardOutput.ReadToEnd();
-                    proc.WaitForExit(1500);
-
-                    foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 5 && parts[0].StartsWith("TCP", StringComparison.OrdinalIgnoreCase))
                     {
-                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length >= 5 && parts[0].StartsWith("TCP", StringComparison.OrdinalIgnoreCase))
+                        if (int.TryParse(parts[4], out int pid) && pid == processId)
                         {
-                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            var ipPort = parts[2].Split(':');
+                            if (ipPort.Length == 2 && IPAddress.TryParse(ipPort[0], out IPAddress address))
                             {
-                                var ipPort = parts[2].Split(':');
-                                if (ipPort.Length == 2 && IPAddress.TryParse(ipPort[0], out IPAddress address))
-                                {
-                                    if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
-                                        return ipPort[0];
-                                }
+                                if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                    return ipPort[0];
                             }
                         }
                     }
@@ -534,45 +534,29 @@ namespace SystemTweeks
             try
             {
                 string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
+                var lines = GetNetstatLines("-ano -p udp", ref _lastNetstatUdp, ref _cachedNetstatUdp);
                 foreach (string procName in procNames)
                 {
                     var procs = Process.GetProcessesByName(procName);
                     foreach (var proc in procs)
                     {
-                        var psi = new ProcessStartInfo
+                        foreach (var line in lines)
                         {
-                            FileName = "netstat.exe",
-                            Arguments = "-ano -p udp",
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            CreateNoWindow = true
-                        };
-
-                        using (var process = Process.Start(psi))
-                        {
-                            string output = process.StandardOutput.ReadToEnd();
-                            process.WaitForExit(1500);
-                            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-
-                            foreach (var line in lines)
+                            var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                             {
-                                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                                if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
                                 {
-                                    if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                    string remoteEndpoint = parts[2];
+                                    var ipPort = remoteEndpoint.Split(':');
+                                    if (ipPort.Length == 2)
                                     {
-                                        string remoteEndpoint = parts[2];
-                                        var ipPort = remoteEndpoint.Split(':');
-                                        if (ipPort.Length == 2)
+                                        string ip = ipPort[0];
+                                        if (IPAddress.TryParse(ip, out IPAddress address))
                                         {
-                                            string ip = ipPort[0];
-                                            if (IPAddress.TryParse(ip, out IPAddress address))
+                                            if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
                                             {
-                                                if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
-                                                {
-                                                    // מצאנו IP חיצוני פעיל - כנראה Voice
-                                                    return ip;
-                                                }
+                                                return ip;
                                             }
                                         }
                                     }
@@ -601,6 +585,32 @@ namespace SystemTweeks
                 default:
                     return false;
             }
+        }
+
+        private string[] GetNetstatLines(string args, ref DateTime lastTime, ref string[] cache)
+        {
+            if (cache != null && DateTime.UtcNow - lastTime < TimeSpan.FromSeconds(2))
+                return cache;
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = args,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(1500);
+                    cache = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    lastTime = DateTime.UtcNow;
+                }
+            }
+            catch { cache = Array.Empty<string>(); }
+            return cache ?? Array.Empty<string>();
         }
 
         private void OptimizeTcpAdvanced()
