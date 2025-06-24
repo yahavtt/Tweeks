@@ -116,6 +116,11 @@ namespace SystemTweeks
 
             WriteColored($" [+] Memory cleanup complete. Cleaned {cleanedProcesses} processes.", ConsoleColor.Green);
             WriteColored($" [+] Freed approximately {freedMB:F2} MB of RAM.", ConsoleColor.Green);
+
+            // Finalize by forcing a garbage collection using the highest
+            // compatible collection mode. GCCollectionMode.Aggressive is not
+            // available on .NET Framework 4.7.2, so Forced is used instead.
+            ForceGarbageCollect();
         }
 
         public void BoostRam()
@@ -157,6 +162,17 @@ namespace SystemTweeks
 
             WriteColored($" [+] Memory cleanup complete. Cleaned {cleanedProcesses} processes.", ConsoleColor.Green);
             WriteColored($" [+] Freed approximately {freedMB:F2} MB of RAM.", ConsoleColor.Green);
+
+            ForceGarbageCollect();
+        }
+
+        /// <summary>
+        /// Force garbage collection using the best compatible mode.
+        /// </summary>
+        private void ForceGarbageCollect()
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced);
+            GC.WaitForPendingFinalizers();
         }
 
         private ulong GetAvailableMemory()
