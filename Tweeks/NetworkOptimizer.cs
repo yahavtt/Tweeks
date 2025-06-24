@@ -6,6 +6,8 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -483,6 +485,13 @@ namespace SystemTweeks
         {
             try
             {
+
+                // Try reading the Fortnite log file first – it usually contains the real game server IP
+                var logIp = TryDetectFortniteServerFromLogs();
+                if (!string.IsNullOrEmpty(logIp))
+                    return logIp;
+
+
                 string[] procNames = { "FortniteClient-Win64-Shipping", "FortniteLauncher" };
                 foreach (string procName in procNames)
                 {
@@ -508,6 +517,40 @@ namespace SystemTweeks
             }
             return null;
         }
+
+
+        private string TryDetectFortniteServerFromLogs()
+        {
+            try
+            {
+                var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "FortniteGame", "Saved", "Logs");
+                if (!Directory.Exists(logDir))
+                    return null;
+                var latest = Directory.GetFiles(logDir, "FortniteGame*.log")
+                    .Select(f => new FileInfo(f))
+                    .OrderByDescending(f => f.LastWriteTime)
+                    .FirstOrDefault();
+                if (latest == null)
+                    return null;
+
+                foreach (var line in File.ReadLines(latest.FullName).Reverse().Take(500))
+                {
+                    var matches = Regex.Matches(line, @"\b\d{1,3}(?:\.\d{1,3}){3}\b");
+                    foreach (Match match in matches)
+                    {
+                        if (IPAddress.TryParse(match.Value, out var ip))
+                        {
+                            if (!IPAddress.IsLoopback(ip) && !IsPrivateIp(ip))
+                                return match.Value;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
 
         private string GetUdpServerIp(int processId)
         {
