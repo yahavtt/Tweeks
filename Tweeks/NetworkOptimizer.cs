@@ -32,6 +32,7 @@ namespace SystemTweeks
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
 
         private readonly ConcurrentDictionary<string, string> _appRegions = new ConcurrentDictionary<string, string>();
+        private readonly ConcurrentDictionary<string, string> _appServerIps = new ConcurrentDictionary<string, string>();
         private readonly ConcurrentDictionary<string, string> _ipRegionCache = new ConcurrentDictionary<string, string>();
         private readonly HttpClient _httpClient = new HttpClient();
 
@@ -449,7 +450,15 @@ namespace SystemTweeks
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
-                string regionTag = _appRegions.TryGetValue(app, out var region) ? $" [{region}]" : string.Empty;
+                string regionTag = _appRegions.TryGetValue(app, out var region) ? region : null;
+                string ipTag = _appServerIps.TryGetValue(app, out var ip) ? ip : null;
+                string displayTag = string.Empty;
+                if (!string.IsNullOrEmpty(regionTag) && !string.IsNullOrEmpty(ipTag))
+                    displayTag = $" [{regionTag} - {ipTag}]";
+                else if (!string.IsNullOrEmpty(regionTag))
+                    displayTag = $" [{regionTag}]";
+                else if (!string.IsNullOrEmpty(ipTag))
+                    displayTag = $" [{ipTag}]";
                 bool isTimeout = !result.Item3 || result.Item2 < 0;
                 if (isTimeout)
                 {
@@ -467,7 +476,7 @@ namespace SystemTweeks
                     var avgPing = GetAveragePing(app);
                     var status = GetPingStatus(result.Item2);
                     var trend = GetPingTrend(app);
-                    Console.WriteLine($"[√] {app,-12}{regionTag}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
+                    Console.WriteLine($"[√] {app,-12}{displayTag}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
                 }
             }
         }
@@ -502,12 +511,9 @@ namespace SystemTweeks
         {
             try
             {
-
-                // Try reading the Fortnite log file first – it usually contains the real game server IP
                 var logIp = TryDetectFortniteServerFromLogs();
-                if (!string.IsNullOrEmpty(logIp))
+                if (IsValidPublicIp(logIp))
                     return logIp;
-
 
                 string[] procNames = { "FortniteClient-Win64-Shipping", "FortniteLauncher" };
                 foreach (string procName in procNames)
@@ -517,10 +523,10 @@ namespace SystemTweeks
                     {
                         Console.WriteLine($"[DEBUG] Checking process: {proc.ProcessName}, ID: {proc.Id}");
                         var serverIp = GetUdpServerIp(proc.Id);
-                        if (string.IsNullOrEmpty(serverIp))
+                        if (!IsValidPublicIp(serverIp))
                             serverIp = GetGameServerIp(proc.Id);
 
-                        if (!string.IsNullOrEmpty(serverIp))
+                        if (IsValidPublicIp(serverIp))
                         {
                             Console.WriteLine($"[DEBUG] Found server IP: {serverIp}");
                             return serverIp;
@@ -551,16 +557,13 @@ namespace SystemTweeks
                 if (latest == null)
                     return null;
 
-                foreach (var line in File.ReadLines(latest.FullName).Reverse().Take(500))
+                foreach (var line in File.ReadLines(latest.FullName).Reverse().Take(1000))
                 {
                     var matches = Regex.Matches(line, @"\b\d{1,3}(?:\.\d{1,3}){3}\b");
                     foreach (Match match in matches)
                     {
-                        if (IPAddress.TryParse(match.Value, out var ip))
-                        {
-                            if (!IPAddress.IsLoopback(ip) && !IsPrivateIp(ip))
-                                return match.Value;
-                        }
+                        if (IsValidPublicIp(match.Value))
+                            return match.Value;
                     }
                 }
             }
@@ -770,6 +773,28 @@ namespace SystemTweeks
             }
         }
 
+        private bool IsValidPublicIp(string ip)
+        {
+            if (string.IsNullOrWhiteSpace(ip))
+                return false;
+            if (!IPAddress.TryParse(ip, out var address))
+                return false;
+            if (IPAddress.IsLoopback(address) || IsPrivateIp(address))
+                return false;
+            try
+            {
+                using (var ping = new Ping())
+                {
+                    var reply = ping.Send(address, 500);
+                    return reply.Status == IPStatus.Success;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private async Task<string> GetRegionForIpAsync(string ip)
         {
             try
@@ -796,6 +821,8 @@ namespace SystemTweeks
 
         private async Task SetAppRegionAsync(string app, string ip)
         {
+            if (!string.IsNullOrEmpty(ip))
+                _appServerIps[app] = ip;
             var region = await GetRegionForIpAsync(ip);
             if (!string.IsNullOrEmpty(region))
                 _appRegions[app] = region;
