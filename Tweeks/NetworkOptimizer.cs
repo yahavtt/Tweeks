@@ -485,10 +485,12 @@ namespace SystemTweeks
         {
             try
             {
+
                 // Try reading the Fortnite log file first – it usually contains the real game server IP
                 var logIp = TryDetectFortniteServerFromLogs();
                 if (!string.IsNullOrEmpty(logIp))
                     return logIp;
+
 
                 string[] procNames = { "FortniteClient-Win64-Shipping", "FortniteLauncher" };
                 foreach (string procName in procNames)
@@ -515,6 +517,7 @@ namespace SystemTweeks
             }
             return null;
         }
+
 
         private string TryDetectFortniteServerFromLogs()
         {
@@ -547,6 +550,7 @@ namespace SystemTweeks
             catch { }
             return null;
         }
+
 
         private string GetUdpServerIp(int processId)
         {
