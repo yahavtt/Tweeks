@@ -225,7 +225,7 @@ namespace SystemTweeks
 
         public async Task StartAutoOptimize(int intervalSeconds = 5)
         {
-            if (_cts?.Token.IsCancellationRequested == false) return;
+            if (_cts != null && !_cts.IsCancellationRequested) return;
             _cts = new CancellationTokenSource();
             await Apply();
             try
@@ -347,7 +347,7 @@ namespace SystemTweeks
             }
             catch { }
             lock (_cacheLock)
-                _cache[cacheKey] = new CacheItem<HashSet<string>>(processes, DateTime.UtcNow.AddSeconds(30));
+                _cache[cacheKey] = new CacheItem<HashSet<string>>(processes, DateTime.UtcNow.AddMinutes(CacheExpirationMinutes));
             return processes;
         }
 
@@ -428,6 +428,12 @@ namespace SystemTweeks
                     Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
                 }
             }
+            var activeApps = results.Select(r => r.Item1).ToHashSet();
+            foreach (var key in _consecutiveTimeouts.Keys.ToList())
+            {
+                if (!activeApps.Contains(key))
+                    _consecutiveTimeouts.Remove(key);
+            }
         }
 
         private long GetAveragePing(string name)
@@ -483,18 +489,35 @@ namespace SystemTweeks
         {
             try
             {
-                var ipProps = IPGlobalProperties.GetIPGlobalProperties();
-                var conns = ipProps.GetActiveTcpConnections();
-                foreach (var conn in conns)
+                var psi = new ProcessStartInfo
                 {
-                    // Add debug:
-                    if (conn.State == TcpState.Established && conn.LocalEndPoint.Port > 1000 &&
-                        conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork)
+                    FileName = "netstat.exe",
+                    Arguments = "-ano -p tcp",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var proc = Process.Start(psi))
+                {
+                    string output = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(1500);
+
+                    foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        var ip = conn.RemoteEndPoint.Address.ToString();
-                        Console.WriteLine($"[DEBUG] Found TCP connection: PID={processId}, IP={ip}, Port={conn.RemoteEndPoint.Port}");
-                        if (!ip.StartsWith("127.") && !ip.StartsWith("10.") && !ip.StartsWith("192.168.") && !ip.StartsWith("172."))
-                            return ip;
+                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 5 && parts[0].StartsWith("TCP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            {
+                                var ipPort = parts[2].Split(':');
+                                if (ipPort.Length == 2 && IPAddress.TryParse(ipPort[0], out IPAddress address))
+                                {
+                                    if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                        return ipPort[0];
+                                }
+                            }
+                        }
                     }
                 }
             }
