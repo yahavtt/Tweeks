@@ -271,6 +271,17 @@ namespace SystemTweeks
                     }
                 }
 
+                // אם Counter-Strike 2 פתוח – ננסה לזהות שרת פעיל
+                if (runningApps.Contains("Counter-Strike 2"))
+                {
+                    var ip = TryDetectCounterStrikeServer();
+                    if (!string.IsNullOrEmpty(ip))
+                    {
+                        activeServers.RemoveAll(t => t.Item1 == "Counter-Strike 2");
+                        activeServers.Add(new Tuple<string, string[]>("Counter-Strike 2", new[] { ip }));
+                    }
+                }
+
                 // אם Discord פתוח – נסה לזהות שרת קול ולמדוד אליו פינג
                 if (runningApps.Contains("Discord"))
                 {
@@ -557,6 +568,82 @@ namespace SystemTweeks
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // ===== זיהוי שרת Counter-Strike 2 מתוך התהליך (UDP/TCP) =====
+        private string TryDetectCounterStrikeServer()
+        {
+            try
+            {
+                string[] procNames =
+                {
+                    "csgo", "csgo_osx64", "csgo_linux64",
+                    "cs2", "cs2.exe", "cs2_linux64", "cs2_osx64", "csgo2"
+                };
+                foreach (string procName in procNames)
+                {
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
+                    {
+                        // בדיקה ל-UDP תחילה
+                        var udp = TryDetectUdpRemote(proc.Id);
+                        if (!string.IsNullOrEmpty(udp))
+                            return udp;
+
+                        // אם אין – ננסה TCP
+                        var tcp = GetGameServerIp(proc.Id);
+                        if (!string.IsNullOrEmpty(tcp))
+                            return tcp;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private string TryDetectUdpRemote(int processId)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = "-ano -p udp",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var process = Process.Start(psi))
+                {
+                    string output = process.StandardOutput.ReadToEnd();
+                    process.WaitForExit(1500);
+                    var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var line in lines)
+                    {
+                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            {
+                                string remote = parts[2];
+                                var ipPort = remote.Split(':');
+                                if (ipPort.Length == 2)
+                                {
+                                    string ip = ipPort[0];
+                                    if (IPAddress.TryParse(ip, out IPAddress address))
+                                    {
+                                        if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                            return ip;
                                     }
                                 }
                             }
