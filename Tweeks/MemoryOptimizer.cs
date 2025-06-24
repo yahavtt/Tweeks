@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Microsoft.Win32;
 using System.IO;
 using System.Security.Principal;
@@ -31,6 +32,17 @@ namespace SystemTweeks
             public ulong ullAvailVirtual;
             public ulong ullAvailExtendedVirtual;
         }
+
+        // Processes that should not be touched during memory cleanup
+        private static readonly HashSet<string> ExcludedProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "steam",
+            "csgo",
+            "cs2",
+            "cstrike",
+            "hl",
+            "hl2"
+        };
 
         public void Apply()
         {
@@ -99,7 +111,7 @@ namespace SystemTweeks
                 try
                 {
                     if (process.SessionId == 0) continue;
-
+                    if (ExcludedProcesses.Contains(process.ProcessName)) continue;
                     if (process.WorkingSet64 < 50 * 1024 * 1024) continue;
 
                     if (EmptyWorkingSet(process.Handle))
@@ -108,6 +120,10 @@ namespace SystemTweeks
                 catch (Exception ex)
                 {
                     WriteColored($"[!] Could not clean process {process.ProcessName}: {ex.Message}", ConsoleColor.Yellow);
+                }
+                finally
+                {
+                    process.Dispose();
                 }
             }
 
@@ -135,6 +151,7 @@ namespace SystemTweeks
                 try
                 {
                     if (process.SessionId == 0) continue;
+                    if (ExcludedProcesses.Contains(process.ProcessName)) continue;
 
                     if (EmptyWorkingSet(process.Handle))
                     {
@@ -144,6 +161,10 @@ namespace SystemTweeks
                 catch
                 {
                     // Ignore processes we can't access
+                }
+                finally
+                {
+                    process.Dispose();
                 }
             }
 
@@ -239,12 +260,17 @@ namespace SystemTweeks
                     {
                         // ניקוי רק תהליכים שמשתמשים בזיכרון מעל סף גבוה (לדוגמה 100MB)
                         if (process.SessionId == 0) continue;
+                        if (ExcludedProcesses.Contains(process.ProcessName)) continue;
                         if (process.WorkingSet64 < 100 * 1024 * 1024) continue;
 
                         if (EmptyWorkingSet(process.Handle))
                             cleanedProcesses++;
                     }
                     catch { }
+                    finally
+                    {
+                        process.Dispose();
+                    }
                 }
 
                 ulong after = GetAvailableMemory();

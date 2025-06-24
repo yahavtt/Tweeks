@@ -505,14 +505,12 @@ namespace Tweeks
 
                 if (Directory.Exists(directory))
                 {
-                    var matchingFiles = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
-                    foreach (var file in matchingFiles)
+                    foreach (var file in Directory.EnumerateFiles(directory, pattern, SearchOption.TopDirectoryOnly))
                     {
                         CleanSingleFile(file);
                     }
 
-                    var matchingDirs = Directory.GetDirectories(directory, pattern, SearchOption.TopDirectoryOnly);
-                    foreach (var dir in matchingDirs)
+                    foreach (var dir in Directory.EnumerateDirectories(directory, pattern, SearchOption.TopDirectoryOnly))
                     {
                         CleanDirectoryContents(dir);
                     }
@@ -562,48 +560,40 @@ namespace Tweeks
             }
         }
 
-        private void CleanDirectoryContents(string path)
+        private void CleanDirectoryContents(string path, bool isRoot = true)
         {
             try
             {
                 if (!Directory.Exists(path))
                     return;
 
-                // Delete all files first
-                foreach (var file in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
+                // Clean files in current directory
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly))
                 {
                     CleanSingleFile(file);
                 }
 
-                // Delete directories in reverse order (deepest first) but keep the root directory
-                var directories = Directory.GetDirectories(path, "*", SearchOption.AllDirectories)
-                    .OrderByDescending(d => d.Length)
-                    .ToArray();
-
-                foreach (var dir in directories)
+                // Recurse into subdirectories
+                foreach (var dir in Directory.EnumerateDirectories(path, "*", SearchOption.TopDirectoryOnly))
                 {
-                    try
-                    {
-                        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-                        {
-                            Directory.Delete(dir);
-                            deletedDirs++;
-                            WriteColored($"[+] DIR: {dir}", ConsoleColor.Green);
-                        }
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                        WriteColored($"[!] DIR-SKIP - NO PERMISSION: {dir}", ConsoleColor.Yellow);
-                    }
-                    catch (IOException)
-                    {
-                        WriteColored($"[!] DIR-SKIP - IN USE: {dir}", ConsoleColor.Yellow);
-                    }
-                    catch (Exception ex)
-                    {
-                        WriteColored($"[-] DIR-SKIP - ERROR: {dir}: {ex.Message}", ConsoleColor.Red);
-                    }
+                    CleanDirectoryContents(dir, false);
                 }
+
+                // Delete directory if empty (but keep root)
+                if (!isRoot && !Directory.EnumerateFileSystemEntries(path).Any())
+                {
+                    Directory.Delete(path);
+                    deletedDirs++;
+                    WriteColored($"[+] DIR: {path}", ConsoleColor.Green);
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                WriteColored($"[!] DIR-SKIP - NO PERMISSION: {path}", ConsoleColor.Yellow);
+            }
+            catch (IOException)
+            {
+                WriteColored($"[!] DIR-SKIP - IN USE: {path}", ConsoleColor.Yellow);
             }
             catch (Exception ex)
             {
