@@ -281,6 +281,18 @@ namespace SystemTweeks
                     }
                 }
 
+                // אם Epic Games פתוח – נסה לגלות את השרת האמיתי
+                if (runningApps.Contains("Epic Games"))
+                {
+                    var ip = TryDetectEpicGamesServer();
+                    if (!string.IsNullOrEmpty(ip))
+                    {
+                        activeServers.RemoveAll(t => t.Item1 == "Epic Games");
+                        activeServers.Add(new Tuple<string, string[]>("Epic Games", new[] { ip }));
+                        await SetAppRegionAsync("Epic Games", ip);
+                    }
+                }
+
                 // אם Counter-Strike 2 פתוח – נסה לגלות את השרת האמיתי
                 if (runningApps.Contains("Counter-Strike 2"))
                 {
@@ -551,6 +563,65 @@ namespace SystemTweeks
                 if (!Directory.Exists(logDir))
                     return null;
                 var latest = Directory.GetFiles(logDir, "FortniteGame*.log")
+                    .Select(f => new FileInfo(f))
+                    .OrderByDescending(f => f.LastWriteTime)
+                    .FirstOrDefault();
+                if (latest == null)
+                    return null;
+
+                foreach (var line in File.ReadLines(latest.FullName).Reverse().Take(1000))
+                {
+                    var matches = Regex.Matches(line, @"\b\d{1,3}(?:\.\d{1,3}){3}\b");
+                    foreach (Match match in matches)
+                    {
+                        if (IsValidPublicIp(match.Value))
+                            return match.Value;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private string TryDetectEpicGamesServer()
+        {
+            try
+            {
+                var logIp = TryDetectEpicGamesServerFromLogs();
+                if (IsValidPublicIp(logIp))
+                    return logIp;
+
+                string[] procNames = { "EpicGamesLauncher", "EpicWebHelper" };
+                foreach (string procName in procNames)
+                {
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
+                    {
+                        var serverIp = GetGameServerIp(proc.Id);
+                        if (!IsValidPublicIp(serverIp))
+                            serverIp = GetUdpServerIp(proc.Id);
+
+                        if (IsValidPublicIp(serverIp))
+                            return serverIp;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DEBUG] Exception in TryDetectEpicGamesServer: {ex.Message}");
+            }
+            return null;
+        }
+
+        private string TryDetectEpicGamesServerFromLogs()
+        {
+            try
+            {
+                var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "EpicGamesLauncher", "Saved", "Logs");
+                if (!Directory.Exists(logDir))
+                    return null;
+                var latest = Directory.GetFiles(logDir, "*.log")
                     .Select(f => new FileInfo(f))
                     .OrderByDescending(f => f.LastWriteTime)
                     .FirstOrDefault();
