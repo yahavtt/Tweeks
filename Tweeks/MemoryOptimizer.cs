@@ -69,6 +69,9 @@ namespace SystemTweeks
             "steam",
             "csgo",
             "cs2",
+            "csgo2",
+            "cs2_linux64",
+            "cs2_osx64",
             "cstrike",
             "hl",
             "hl2"
