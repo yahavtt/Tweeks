@@ -534,13 +534,13 @@ namespace SystemTweeks
             try
             {
                 string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
-                // Use numeric output to ensure we parse IP addresses correctly
                 var lines = GetNetstatLines("-ano -p udp -n", ref _lastNetstatUdp, ref _cachedNetstatUdp);
                 foreach (string procName in procNames)
                 {
                     var procs = Process.GetProcessesByName(procName);
                     foreach (var proc in procs)
                     {
+                        string fallback = null;
                         foreach (var line in lines)
                         {
                             var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -553,12 +553,20 @@ namespace SystemTweeks
                                     {
                                         if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
                                         {
-                                            return address.ToString();
+                                            if (TryExtractPort(remoteEndpoint, out int port))
+                                            {
+                                                if (port >= 50000 || port == 443)
+                                                    return address.ToString();
+                                                if (fallback == null && port > 1024 && port != 3478)
+                                                    fallback = address.ToString();
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        if (fallback != null)
+                            return fallback;
                     }
                 }
             }
@@ -607,6 +615,19 @@ namespace SystemTweeks
                 ipPart = ipPart.Substring(1, ipPart.Length - 2);
 
             return IPAddress.TryParse(ipPart, out address);
+        }
+
+        private bool TryExtractPort(string endpoint, out int port)
+        {
+            port = 0;
+            if (string.IsNullOrWhiteSpace(endpoint))
+                return false;
+
+            int index = endpoint.LastIndexOf(':');
+            if (index < 0 || index + 1 >= endpoint.Length)
+                return false;
+
+            return int.TryParse(endpoint.Substring(index + 1), out port);
         }
 
         private string[] GetNetstatLines(string args, ref DateTime lastTime, ref string[] cache)
