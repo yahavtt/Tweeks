@@ -577,12 +577,12 @@ namespace SystemTweeks
                         foreach (var line in lines)
                         {
                             var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                            if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                            if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                             {
-                                if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                if (int.TryParse(parts[^1], out int pid) && pid == proc.Id)
                                 {
                                     string remoteEndpoint = parts[2];
-                                    if (TryExtractIp(remoteEndpoint, out IPAddress address))
+                                    if (remoteEndpoint != "*:*" && TryExtractIp(remoteEndpoint, out IPAddress address))
                                     {
                                         if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
                                         {
@@ -601,19 +601,30 @@ namespace SystemTweeks
 
         private bool IsPrivateIp(IPAddress ipAddress)
         {
-            byte[] octets = ipAddress.GetAddressBytes();
-            switch (octets[0])
+            if (ipAddress.AddressFamily == AddressFamily.InterNetwork)
             {
-                case 10:
-                case 127:
-                    return true;
-                case 172:
-                    return octets[1] >= 16 && octets[1] <= 31;
-                case 192:
-                    return octets[1] == 168;
-                default:
-                    return false;
+                byte[] octets = ipAddress.GetAddressBytes();
+                switch (octets[0])
+                {
+                    case 10:
+                    case 127:
+                        return true;
+                    case 172:
+                        return octets[1] >= 16 && octets[1] <= 31;
+                    case 192:
+                        return octets[1] == 168;
+                    default:
+                        return false;
+                }
             }
+            else if (ipAddress.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                if (ipAddress.IsIPv6LinkLocal || ipAddress.IsIPv6SiteLocal || ipAddress.IsIPv6Multicast)
+                    return true;
+                byte[] b = ipAddress.GetAddressBytes();
+                return b[0] == 0xfc || b[0] == 0xfd; // fc00::/7 unique local
+            }
+            return false;
         }
 
         private bool TryExtractIp(string endpoint, out IPAddress address)
