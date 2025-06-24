@@ -6,6 +6,8 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -483,16 +485,27 @@ namespace SystemTweeks
         {
             try
             {
-                var procs = Process.GetProcessesByName("FortniteClient-Win64-Shipping");
-                if (procs.Length == 0) procs = Process.GetProcessesByName("FortniteLauncher");
-                foreach (var proc in procs)
+                // Try reading the Fortnite log file first – it usually contains the real game server IP
+                var logIp = TryDetectFortniteServerFromLogs();
+                if (!string.IsNullOrEmpty(logIp))
+                    return logIp;
+
+                string[] procNames = { "FortniteClient-Win64-Shipping", "FortniteLauncher" };
+                foreach (string procName in procNames)
                 {
-                    Console.WriteLine($"[DEBUG] Checking process: {proc.ProcessName}, ID: {proc.Id}");
-                    var serverIp = GetGameServerIp(proc.Id);
-                    if (!string.IsNullOrEmpty(serverIp))
+                    var procs = Process.GetProcessesByName(procName);
+                    foreach (var proc in procs)
                     {
-                        Console.WriteLine($"[DEBUG] Found server IP: {serverIp}");
-                        return serverIp;
+                        Console.WriteLine($"[DEBUG] Checking process: {proc.ProcessName}, ID: {proc.Id}");
+                        var serverIp = GetUdpServerIp(proc.Id);
+                        if (string.IsNullOrEmpty(serverIp))
+                            serverIp = GetGameServerIp(proc.Id);
+
+                        if (!string.IsNullOrEmpty(serverIp))
+                        {
+                            Console.WriteLine($"[DEBUG] Found server IP: {serverIp}");
+                            return serverIp;
+                        }
                     }
                 }
             }
@@ -500,6 +513,84 @@ namespace SystemTweeks
             {
                 Console.WriteLine($"[DEBUG] Exception in TryDetectFortniteServer: {ex.Message}");
             }
+            return null;
+        }
+
+        private string TryDetectFortniteServerFromLogs()
+        {
+            try
+            {
+                var logDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "FortniteGame", "Saved", "Logs");
+                if (!Directory.Exists(logDir))
+                    return null;
+                var latest = Directory.GetFiles(logDir, "FortniteGame*.log")
+                    .Select(f => new FileInfo(f))
+                    .OrderByDescending(f => f.LastWriteTime)
+                    .FirstOrDefault();
+                if (latest == null)
+                    return null;
+
+                foreach (var line in File.ReadLines(latest.FullName).Reverse().Take(500))
+                {
+                    var matches = Regex.Matches(line, @"\b\d{1,3}(?:\.\d{1,3}){3}\b");
+                    foreach (Match match in matches)
+                    {
+                        if (IPAddress.TryParse(match.Value, out var ip))
+                        {
+                            if (!IPAddress.IsLoopback(ip) && !IsPrivateIp(ip))
+                                return match.Value;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private string GetUdpServerIp(int processId)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = "-ano -p udp",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var process = Process.Start(psi))
+                {
+                    string output = process.StandardOutput.ReadToEnd();
+                    process.WaitForExit(1500);
+                    var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+                    foreach (var line in lines)
+                    {
+                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            {
+                                string remoteEndpoint = parts[2];
+                                var ipPort = remoteEndpoint.Split(':');
+                                if (ipPort.Length == 2)
+                                {
+                                    string ip = ipPort[0];
+                                    if (IPAddress.TryParse(ip, out IPAddress address))
+                                    {
+                                        if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+                                            return ip;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
             return null;
         }
         private string GetGameServerIp(int processId)
