@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
-namespace SystemTweaks
+namespace SystemTweeks
 {
     public class NetworkOptimizer : IDisposable
     {
