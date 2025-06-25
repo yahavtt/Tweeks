@@ -12,6 +12,8 @@ namespace Tweeks
     internal class Windows : SystemInfo
     {
 
+        private static readonly TimeSpan ServiceStopTimeout = TimeSpan.FromSeconds(5);
+
         public bool Apply()
         {
             WriteColored("\n🚀 Windows OPTIMIZATION", ConsoleColor.Cyan);
@@ -89,14 +91,13 @@ namespace Tweeks
             {
                 Try(() =>
                 {
-                    ServiceController sc = new ServiceController(name);
+                    using var sc = new ServiceController(name);
                     if (sc.Status != ServiceControllerStatus.Stopped &&
                         sc.Status != ServiceControllerStatus.StopPending)
                     {
                         sc.Stop();
-                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, ServiceStopTimeout);
                     }
-                    sc.Dispose();
                 });
 
                 Try(() =>
