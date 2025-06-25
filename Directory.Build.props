@@ -1,5 +1,8 @@
 <Project>
   <PropertyGroup Condition=" '$(OS)' != 'Windows_NT' ">
-    <FrameworkPathOverride>/usr/lib/mono/4.8-api</FrameworkPathOverride>
+    <!-- Mono may ship different framework versions across distributions. -->
+    <FrameworkPathOverride Condition="Exists('/usr/lib/mono/4.8-api')">/usr/lib/mono/4.8-api</FrameworkPathOverride>
+    <!-- Fallback to the 4.5 API which is commonly available -->
+    <FrameworkPathOverride Condition="!Exists('/usr/lib/mono/4.8-api')">/usr/lib/mono/4.5</FrameworkPathOverride>
   </PropertyGroup>
 </Project>
