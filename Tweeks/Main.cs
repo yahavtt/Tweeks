@@ -162,12 +162,14 @@ namespace Tweeks
                     var key = Console.ReadKey(true).KeyChar;
                     if (char.ToUpperInvariant(key) == 'Q' || key == '/' || key == 'ק')
                     {
+                        _network.Value.StopAutoOptimize();
                         break;
                     }
                 }
                 Thread.Sleep(100);
             }
-
+            _network.Value.StopAutoOptimize();
+            monitorTask.Wait();
             Console.Clear();
             Console.WriteLine("Stopping monitor... Returning to Network Optimizer Menu...");
             Thread.Sleep(500);
