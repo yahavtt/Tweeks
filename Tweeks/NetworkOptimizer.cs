@@ -8,6 +8,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.Caching;
 using Microsoft.Win32;
 
 namespace Tweeks
@@ -16,8 +17,7 @@ namespace Tweeks
     {
         private CancellationTokenSource _cts;
         private readonly ConcurrentDictionary<string, CircularBuffer<long>> _pingHistory = new ConcurrentDictionary<string, CircularBuffer<long>>();
-        private readonly Dictionary<string, object> _cache = new Dictionary<string, object>();
-        private readonly object _cacheLock = new object();
+        private static readonly MemoryCache Cache = MemoryCache.Default;
         private readonly SemaphoreSlim _optimizationSemaphore = new SemaphoreSlim(1, 1);
         private const int MaxHistorySize = 8;
         private const int CacheExpirationMinutes = 2;
@@ -359,7 +359,7 @@ namespace Tweeks
             var runningApps = new HashSet<string>();
             foreach (var app in Apps)
             {
-                if (app.ProcessNames.Any(p => runningProcesses.Contains(p.ToLowerInvariant())))
+                if (app.ProcessNames.Any(p => runningProcesses.Contains(p)))
                     runningApps.Add(app.Name);
             }
             var shouldReoptimize = !runningApps.SetEquals(_lastRunningGames);
@@ -370,25 +370,22 @@ namespace Tweeks
 
         private HashSet<string> GetRunningProcessesOptimized()
         {
-            var cacheKey = "RunningProcesses";
-            lock (_cacheLock)
-            {
-                if (_cache.TryGetValue(cacheKey, out var cached) && cached is CacheItem<HashSet<string>> cacheItem)
-                    if (DateTime.UtcNow < cacheItem.Expiry)
-                        return cacheItem.Value;
-            }
+            const string cacheKey = "RunningProcesses";
+            if (Cache.Get(cacheKey) is HashSet<string> cached)
+                return cached;
+
             var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 foreach (var process in Process.GetProcesses())
                 {
-                    try { processes.Add(process.ProcessName.ToLowerInvariant()); }
+                    try { processes.Add(process.ProcessName); }
                     catch { }
                 }
             }
             catch { }
-            lock (_cacheLock)
-                _cache[cacheKey] = new CacheItem<HashSet<string>>(processes, DateTime.UtcNow.AddMinutes(CacheExpirationMinutes));
+
+            Cache.Set(cacheKey, processes, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
             return processes;
         }
 
@@ -875,13 +872,9 @@ namespace Tweeks
         }
         private async Task<string> FindOptimalDnsAsync()
         {
-            var cacheKey = "OptimalDns";
-            lock (_cacheLock)
-            {
-                if (_cache.TryGetValue(cacheKey, out var cached) && cached is CacheItem<string> cacheItem)
-                    if (DateTime.UtcNow < cacheItem.Expiry)
-                        return cacheItem.Value;
-            }
+            const string cacheKey = "OptimalDns";
+            if (Cache.Get(cacheKey) is string cached)
+                return cached;
 
             try
             {
@@ -896,8 +889,7 @@ namespace Tweeks
                                      .OrderBy(r => r.Score)
                                      .FirstOrDefault();
                 var best = bestDns?.Dns.Address ?? OptimizedDnsServers.First().Address;
-                lock (_cacheLock)
-                    _cache[cacheKey] = new CacheItem<string>(best, DateTime.UtcNow.AddMinutes(CacheExpirationMinutes));
+                Cache.Set(cacheKey, best, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
                 return best;
             }
             catch
@@ -1040,16 +1032,6 @@ namespace Tweeks
         }
 
         // ===== מחלקות עזר =====
-        public class CacheItem<T>
-        {
-            public T Value { get; }
-            public DateTime Expiry { get; }
-            public CacheItem(T value, DateTime expiry)
-            {
-                Value = value;
-                Expiry = expiry;
-            }
-        }
         public class AppInfo
         {
             public string Name { get; set; }

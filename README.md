@@ -16,3 +16,16 @@ Then you can build the solution with:
 ```bash
 ./msbuild Tweeks.sln
 ```
+
+If you prefer using the .NET SDK instead of Mono you can also run:
+
+```bash
+dotnet build Tweeks.sln -c Release
+```
+
+Make sure the `dotnet` command is available in your PATH. On Ubuntu you can
+install it with:
+
+```bash
+sudo apt-get install -y dotnet-sdk-8.0
+```
