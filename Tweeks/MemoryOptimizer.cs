@@ -6,7 +6,7 @@ using System.Security.Principal;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace SystemTweeks
+namespace Tweeks
 {
     /// <summary>
     /// Memory Optimizations
@@ -60,7 +60,7 @@ namespace SystemTweeks
             }
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
 
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true);
         }
 
         // Processes that should not be touched during memory cleanup

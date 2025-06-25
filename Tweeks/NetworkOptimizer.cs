@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
-namespace SystemTweeks
+namespace Tweeks
 {
     public class NetworkOptimizer : IDisposable
     {
@@ -388,28 +388,30 @@ namespace SystemTweeks
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
-            for (int tries = 0; tries < 2; tries++)
+            const int attemptsPerServer = 3;
+            var results = new List<long>();
+
+            foreach (var server in servers)
             {
-                var pingTasks = servers.Select(async server =>
+                for (int i = 0; i < attemptsPerServer; i++)
                 {
                     try
                     {
                         using (var ping = new Ping())
                         {
-                            var reply = await ping.SendPingAsync(server, 700);
-                            return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                            var reply = await ping.SendPingAsync(server, 1000);
+                            if (reply.Status == IPStatus.Success)
+                                results.Add(reply.RoundtripTime);
                         }
                     }
-                    catch { return -1; }
-                });
-
-                var results = await Task.WhenAll(pingTasks);
-                var good = results.Where(r => r > 0).OrderBy(r => r).ToArray();
-
-                if (good.Length > 0) return good[0];
-                await Task.Delay(250);
+                    catch { }
+                }
             }
-            return -1;
+
+            if (results.Count == 0)
+                return -1;
+            results.Sort();
+            return results[results.Count / 2];
         }
 
         private void UpdatePingHistory(string name, long pingValue)

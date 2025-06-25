@@ -117,18 +117,18 @@ namespace Tweeks
             {
                 WriteColored("   ℹ️ Disabling StickyKeys and accessibility shortcuts...", ConsoleColor.DarkYellow);
 
-                var accessibilityKeys = new[]
+                Tuple<string, string, string>[] accessibilityKeys =
                 {
-                    (@"Control Panel\Accessibility\StickyKeys", "Flags", "506"),
-                    (@"Control Panel\Accessibility\Keyboard Response", "Flags", "122"),
-                    (@"Control Panel\Accessibility\ToggleKeys", "Flags", "58")
+                    Tuple.Create(@"Control Panel\Accessibility\StickyKeys", "Flags", "506"),
+                    Tuple.Create(@"Control Panel\Accessibility\Keyboard Response", "Flags", "122"),
+                    Tuple.Create(@"Control Panel\Accessibility\ToggleKeys", "Flags", "58")
                 };
 
-                foreach (var (path, name, value) in accessibilityKeys)
+                foreach (var item in accessibilityKeys)
                 {
-                    using (var key = Registry.CurrentUser.OpenSubKey(path, true))
+                    using (var key = Registry.CurrentUser.OpenSubKey(item.Item1, true))
                     {
-                        key?.SetValue(name, value, RegistryValueKind.String);
+                        key?.SetValue(item.Item2, item.Item3, RegistryValueKind.String);
                     }
                 }
 
@@ -168,20 +168,20 @@ namespace Tweeks
         {
             try
             {
-                var typingSettings = new[]
+                Tuple<string, string>[] typingSettings =
                 {
-                    (@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableAutocorrection"),
-                    (@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableSpellchecking"),
-                    (@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableDoubleTapSpace"),
-                    (@"SOFTWARE\Microsoft\TabletTip\1.7", "EnablePredictionSpaceInsertion"),
-                    (@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableTextPrediction"),
-                    (@"Software\Microsoft\Input\Settings", "InsightsEnabled")
+                    Tuple.Create(@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableAutocorrection"),
+                    Tuple.Create(@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableSpellchecking"),
+                    Tuple.Create(@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableDoubleTapSpace"),
+                    Tuple.Create(@"SOFTWARE\Microsoft\TabletTip\1.7", "EnablePredictionSpaceInsertion"),
+                    Tuple.Create(@"SOFTWARE\Microsoft\TabletTip\1.7", "EnableTextPrediction"),
+                    Tuple.Create(@"Software\Microsoft\Input\Settings", "InsightsEnabled")
                 };
 
                 int deletedCount = 0;
-                foreach (var (keyPath, valueName) in typingSettings)
+                foreach (var item in typingSettings)
                 {
-                    if (TryDeleteValue(keyPath, valueName))
+                    if (TryDeleteValue(item.Item1, item.Item2))
                         deletedCount++;
                 }
 

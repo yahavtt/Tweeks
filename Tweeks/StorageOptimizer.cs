@@ -3,7 +3,7 @@ using Microsoft.Win32;
 using System.IO;
 using System.Security.Principal;
 
-namespace SystemTweeks
+namespace Tweeks
 {
     /// <summary>
     /// Storage optimizations – including SSD

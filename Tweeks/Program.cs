@@ -16,7 +16,12 @@ namespace KeyAuth
         private static readonly string API_KEY = "2638d1b74dcb26adaaa2d822785e454b";
 
         [STAThread]
-        static async Task Main(string[] args)
+        static void Main(string[] args)
+        {
+            MainAsync(args).GetAwaiter().GetResult();
+        }
+
+        static async Task MainAsync(string[] args)
         {
             // בדיקה מהירה ויעילה
             if (!IsAdmin())
