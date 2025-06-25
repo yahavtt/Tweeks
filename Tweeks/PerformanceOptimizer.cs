@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using System.Linq;
 
 
-namespace SystemTweeks
+namespace Tweeks
 {
     /// <summary>
     /// Lightweight system performance optimizer with minimal overhead
@@ -66,13 +66,6 @@ namespace SystemTweeks
 
         public void ApplyTurboPowerProfile()
         {
-            void Run(string cmd) => Process.Start(new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = "/c " + cmd,
-                CreateNoWindow = true,
-                UseShellExecute = false
-            })?.WaitForExit();
 
             string targetName = "TurboGodMode";
             string foundGuid = null;
@@ -112,41 +105,41 @@ namespace SystemTweeks
             if (foundGuid != null)
             {
                 // ✔️ Found existing profile – just activate it
-                Run($"powercfg /setactive {foundGuid}");
+                RunCommand("cmd.exe", "/c powercfg /setactive " + foundGuid);
                 WriteColored("TurboGodMode profile already exists and was activated.", ConsoleColor.Green);
             }
             else
             {
                 // 🆕 Not found – duplicate Ultimate and rename
-                Run("powercfg /duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61");
-                Run("powercfg -changename SCHEME_CURRENT \"TurboGodMode\"");
+                RunCommand("cmd.exe", "/c powercfg /duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61");
+                RunCommand("cmd.exe", "/c powercfg -changename SCHEME_CURRENT \"TurboGodMode\"");
 
                 // CPU tuning
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 25");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMAXCORES 100");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMINCORES 100");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR CPMINCORES 100");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 25");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMAXCORES 100");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMINCORES 100");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR CPMINCORES 100");
 
                 // Disk
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_DISK DISKIDLE 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_DISK DISKIDLE 0");
 
                 // Sleep
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 0");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0");
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HYBRIDSLEEP 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HYBRIDSLEEP 0");
 
                 // USB
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_USB USBSELECTIVEPOWERSETTING 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_USB USBSELECTIVEPOWERSETTING 0");
 
                 // PCIe
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
 
                 // Display
-                Run("powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 0");
+                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 0");
 
                 // Activate
-                Run("powercfg /setactive SCHEME_CURRENT");
+                RunCommand("cmd.exe", "/c powercfg /setactive SCHEME_CURRENT");
 
                 WriteColored("TurboGodMode profile created and activated successfully!", ConsoleColor.Green);
             }
