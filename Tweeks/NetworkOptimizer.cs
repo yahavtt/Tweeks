@@ -688,6 +688,12 @@ namespace Tweeks
 
                 foreach (var proc in procs)
                 {
+                    // Fortnite primarily communicates over UDP, so try detecting
+                    // an active UDP connection first.
+                    var udp = TryDetectUdpRemote(proc.Id);
+                    if (!string.IsNullOrEmpty(udp))
+                        return udp;
+
                     var serverIp = GetGameServerIp(proc.Id);
                     if (!string.IsNullOrEmpty(serverIp))
                         return serverIp;

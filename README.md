@@ -39,3 +39,11 @@ After installation you can verify it worked by running:
 ```bash
 dotnet --version
 ```
+
+## Network monitor notes
+
+The `NetworkOptimizer` component includes a live monitor for latency
+measurements. Starting from this version the tool attempts to detect
+Fortnite servers via active UDP connections before falling back to TCP or
+predefined addresses. This ensures the displayed ping more closely matches
+the in‑game value.
