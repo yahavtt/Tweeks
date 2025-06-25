@@ -9,6 +9,9 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Runtime.Caching;
+using System.IO;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json;
 using Microsoft.Win32;
 
 namespace Tweeks
@@ -23,9 +26,25 @@ namespace Tweeks
         private const int CacheExpirationMinutes = 2;
         private volatile HashSet<string> _lastRunningGames = new HashSet<string>();
         private DateTime _lastProcessScan = DateTime.MinValue;
-        private readonly TimeSpan ProcessScanInterval = TimeSpan.FromSeconds(3);
+        private readonly TimeSpan ProcessScanInterval = TimeSpan.FromSeconds(1);
+        private DateTime _lastDnsCheck = DateTime.MinValue;
+        private readonly TimeSpan DnsCheckInterval = TimeSpan.FromSeconds(60);
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
+
+        public NetworkOptimizer()
+        {
+            try
+            {
+                var serversFromJson = LoadServersFromJson();
+                foreach (var app in Apps)
+                {
+                    if (serversFromJson.TryGetValue(app.Name, out var list))
+                        app.Servers = list;
+                }
+            }
+            catch { }
+        }
 
         // ========== רשימת משחקים ואפליקציות ==========
         private readonly AppInfo[] Apps =
@@ -218,6 +237,7 @@ namespace Tweeks
             Task.Run(() => OptimizeQoSAdvanced()),
             Task.Run(() => OptimizeNetworkStackAdvanced()),
             Task.Run(() => OptimizeWindowsNetworkSettings()),
+            Task.Run(() => OptimizeTcpHeuristics()),
             Task.Run(() => FlushNetworkAdvanced()),
             Task.Run(() => EnableTcpFastOpen()),
             Task.Run(() => AggressiveFlushNetworkCache()),
@@ -401,14 +421,19 @@ namespace Tweeks
             return Task.FromResult(activeServers.Any() ? activeServers : FallbackServers.Select(s => new Tuple<string, string[]>(s, new[] { s })).ToList());
         }
 
-        private async Task<Tuple<string, long, bool>> MonitorAppAsync(string appName, string[] servers)
+        private async Task<Tuple<string, long, bool, double>> MonitorAppAsync(string appName, string[] servers)
         {
             long ping = await GetPingToMultipleServers(servers);
             UpdatePingHistory(appName, ping);
-            return new Tuple<string, long, bool>(appName, ping, ping > 0);
+            double loss = servers.Length > 0 ? await GetPacketLossAsync(servers[0]) : 0;
+            return new Tuple<string, long, bool, double>(appName, ping, ping > 0, loss);
         }
         private string TryDetectRobloxServer()
         {
+            var logIp = TryDetectRobloxServerFromLogs();
+            if (!string.IsNullOrEmpty(logIp))
+                return logIp;
+
             try
             {
                 var procs = Process.GetProcessesByName("RobloxPlayerBeta");
@@ -420,6 +445,32 @@ namespace Tweeks
                     var ip = GetGameServerIp(proc.Id);
                     if (!string.IsNullOrEmpty(ip))
                         return ip;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // ===== Detect Roblox server from logs =====
+        private string TryDetectRobloxServerFromLogs()
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "logs");
+                if (!Directory.Exists(dir))
+                    return null;
+
+                var files = Directory.GetFiles(dir, "*.log").OrderByDescending(f => f).Take(3);
+                var ipRegex = new Regex(@"(\d+\.\d+\.\d+\.\d+):\d+");
+                foreach (var file in files)
+                {
+                    var lines = File.ReadLines(file).Reverse().Take(200);
+                    foreach (var line in lines)
+                    {
+                        var m = ipRegex.Match(line);
+                        if (m.Success)
+                            return m.Groups[1].Value;
+                    }
                 }
             }
             catch { }
@@ -490,19 +541,33 @@ namespace Tweeks
 
 
 
-        private async Task<long> SendPingAsync(string server)
+        // ===== Improved async ping with timeout =====
+        private async Task<long> SendPingAsync(string server, int timeoutMs = 500)
         {
-            try
+            using (var ping = new Ping())
+            using (var cts = new CancellationTokenSource(timeoutMs))
             {
-                using (var ping = new Ping())
+                try
                 {
-                    var reply = await ping.SendPingAsync(server, 1000);
-                    if (reply.Status == IPStatus.Success)
-                        return reply.RoundtripTime;
+                    var reply = await ping.SendPingAsync(server, timeoutMs);
+                    return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
                 }
+                catch (PingException) { return -1; }
+                catch (OperationCanceledException) { return -1; }
             }
-            catch { }
-            return -1;
+        }
+
+        // ===== Calculate packet loss percentage =====
+        private async Task<double> GetPacketLossAsync(string server, int attempts = 10)
+        {
+            int failed = 0;
+            for (int i = 0; i < attempts; i++)
+            {
+                if (await SendPingAsync(server) == -1)
+                    failed++;
+                await Task.Delay(50);
+            }
+            return (failed / (double)attempts) * 100;
         }
 
         private void UpdatePingHistory(string name, long pingValue)
@@ -512,7 +577,7 @@ namespace Tweeks
             buffer.Add(pingValue);
         }
 
-        private void DisplayResults(Tuple<string, long, bool>[] results)
+        private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
             foreach (var result in results.OrderBy(r => r.Item1))
             {
@@ -532,9 +597,10 @@ namespace Tweeks
                 {
                     _consecutiveTimeouts[app] = 0;
                     var avgPing = GetAveragePing(app);
+                    var jitter = CalculateJitter(app);
                     var status = GetPingStatus(result.Item2);
                     var trend = GetPingTrend(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avgPing,3}ms | {status} {trend}");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avgPing,3}ms | Loss: {result.Item4,4:0}% | Jit: {jitter,4:0.#}ms | {status} {trend}");
                 }
             }
         }
@@ -555,6 +621,20 @@ namespace Tweeks
             else if (trend > 10) return "↗";
             else return "→";
         }
+
+        // ===== Calculate jitter from ping history =====
+        private double CalculateJitter(string appName)
+        {
+            if (!_pingHistory.TryGetValue(appName, out var buffer) || buffer.Count < 2)
+                return 0;
+
+            var pings = buffer.TakeLast(5).ToArray();
+            double jitter = 0;
+            for (int i = 1; i < pings.Length; i++)
+                jitter += Math.Abs(pings[i] - pings[i - 1]);
+
+            return jitter / (pings.Length - 1);
+        }
         private static string GetPingStatus(long ping)
         {
             if (ping <= 20) return "Excellent";
@@ -567,6 +647,10 @@ namespace Tweeks
         // ===== זיהוי שרת פורטנייט אמיתי מתוך התהליך =====
         private string TryDetectFortniteServer()
         {
+            var logIp = TryDetectFortniteServerFromLogs();
+            if (!string.IsNullOrEmpty(logIp))
+                return logIp;
+
             try
             {
                 var procs = Process.GetProcessesByName("FortniteClient-Win64-Shipping");
@@ -578,6 +662,29 @@ namespace Tweeks
                     var serverIp = GetGameServerIp(proc.Id);
                     if (!string.IsNullOrEmpty(serverIp))
                         return serverIp;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // ===== Detect Fortnite server from logs =====
+        private string TryDetectFortniteServerFromLogs()
+        {
+            try
+            {
+                string logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    @"FortniteGame\Saved\Logs\FortniteGame.log");
+                if (!File.Exists(logPath))
+                    return null;
+
+                var lines = File.ReadLines(logPath).Reverse().Take(500);
+                var ipRegex = new Regex(@"Connecting to server ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)");
+                foreach (var line in lines)
+                {
+                    var match = ipRegex.Match(line);
+                    if (match.Success)
+                        return match.Groups[1].Value;
                 }
             }
             catch { }
@@ -612,6 +719,10 @@ namespace Tweeks
         // ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
         private string TryDetectDiscordVoiceServer()
         {
+            var logIp = TryDetectDiscordVoiceServerFromLogs();
+            if (!string.IsNullOrEmpty(logIp))
+                return logIp;
+
             try
             {
                 string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
@@ -667,9 +778,38 @@ namespace Tweeks
             return null;
         }
 
+        // ===== Detect Discord voice server from logs =====
+        private string TryDetectDiscordVoiceServerFromLogs()
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "logs");
+                if (!Directory.Exists(dir))
+                    return null;
+
+                var file = Directory.GetFiles(dir, "*.log").OrderByDescending(f => f).FirstOrDefault();
+                if (file == null) return null;
+
+                var lines = File.ReadLines(file).Reverse().Take(300);
+                var ipRegex = new Regex(@"voice\/([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)");
+                foreach (var line in lines)
+                {
+                    var m = ipRegex.Match(line);
+                    if (m.Success)
+                        return m.Groups[1].Value;
+                }
+            }
+            catch { }
+            return null;
+        }
+
         // ===== זיהוי שרת Counter-Strike 2 מתוך התהליך (UDP/TCP) =====
         private string TryDetectCounterStrikeServer()
         {
+            var logIp = TryDetectCounterStrikeServerFromLogs();
+            if (!string.IsNullOrEmpty(logIp))
+                return logIp;
+
             try
             {
                 string[] procNames =
@@ -692,6 +832,31 @@ namespace Tweeks
                         if (!string.IsNullOrEmpty(tcp))
                             return tcp;
                     }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        // ===== Detect Counter-Strike server from logs =====
+        private string TryDetectCounterStrikeServerFromLogs()
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Steam", "logs");
+                if (!Directory.Exists(dir))
+                    return null;
+
+                var file = Directory.GetFiles(dir, "connection_log.txt").FirstOrDefault();
+                if (file == null) return null;
+
+                var lines = File.ReadLines(file).Reverse().Take(200);
+                var ipRegex = new Regex(@"\b(\d+\.\d+\.\d+\.\d+):(\d+)\b");
+                foreach (var line in lines)
+                {
+                    var m = ipRegex.Match(line);
+                    if (m.Success)
+                        return m.Groups[1].Value;
                 }
             }
             catch { }
@@ -772,7 +937,8 @@ namespace Tweeks
                 "interface tcp set global rsc=disabled",
                 "interface tcp set global nonsackrttresiliency=disabled"
             };
-            Parallel.ForEach(tcpCommands, cmd => ExecuteCommand("netsh", cmd));
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+            Parallel.ForEach(tcpCommands, options, cmd => ExecuteCommand("netsh", cmd));
         }
         private void OptimizeQoSAdvanced()
         {
@@ -783,7 +949,8 @@ namespace Tweeks
                 new { Path = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", Key = "SystemResponsiveness", Value = 1 },
                 new { Path = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", Key = "NetworkThrottlingIndex", Value = 10 }
             };
-            Parallel.ForEach(registryOps, op =>
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+            Parallel.ForEach(registryOps, options, op =>
             {
                 try
                 {
@@ -815,7 +982,8 @@ namespace Tweeks
                         ["SackOpts"] = 0,
                         ["Tcp1323Opts"] = 1
                     };
-                    Parallel.ForEach(optimizations, kvp =>
+                    var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                    Parallel.ForEach(optimizations, options, kvp =>
                     {
                         try { key.SetValue(kvp.Key, kvp.Value, RegistryValueKind.DWord); }
                         catch { }
@@ -839,7 +1007,8 @@ namespace Tweeks
                 using (var interfacesKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces", true))
                 {
                     if (interfacesKey == null) return;
-                    Parallel.ForEach(interfacesKey.GetSubKeyNames(), interfaceName =>
+                    var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                    Parallel.ForEach(interfacesKey.GetSubKeyNames(), options, interfaceName =>
                     {
                         try
                         {
@@ -868,12 +1037,14 @@ namespace Tweeks
                 new { File = "netsh", Args = "interface ip delete arpcache" },
                 new { File = "arp", Args = "-d *" }
             };
-            Parallel.ForEach(networkCommands, cmd => ExecuteCommand(cmd.File, cmd.Args));
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+            Parallel.ForEach(networkCommands, options, cmd => ExecuteCommand(cmd.File, cmd.Args));
         }
         private async Task<string> FindOptimalDnsAsync()
         {
             const string cacheKey = "OptimalDns";
-            if (Cache.Get(cacheKey) is string cached)
+            var now = DateTime.UtcNow;
+            if (now - _lastDnsCheck < DnsCheckInterval && Cache.Get(cacheKey) is string cached)
                 return cached;
 
             try
@@ -890,12 +1061,19 @@ namespace Tweeks
                                      .FirstOrDefault();
                 var best = bestDns?.Dns.Address ?? OptimizedDnsServers.First().Address;
                 Cache.Set(cacheKey, best, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
+                _lastDnsCheck = now;
                 return best;
             }
             catch
             {
                 return OptimizedDnsServers.First().Address;
             }
+        }
+
+        // ===== Disable TCP heuristics =====
+        private void OptimizeTcpHeuristics()
+        {
+            ExecuteCommand("netsh", "interface tcp set heuristics disabled");
         }
         private async Task ApplyDnsAdvanced(string primaryDns)
         {
@@ -907,7 +1085,8 @@ namespace Tweeks
                     if (key == null) return;
                     await Task.Run(() =>
                     {
-                        Parallel.ForEach(key.GetSubKeyNames(), interfaceName =>
+                        var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                        Parallel.ForEach(key.GetSubKeyNames(), options, interfaceName =>
                         {
                             try
                             {
@@ -933,8 +1112,7 @@ namespace Tweeks
         }
         private async Task WaitWithKeyCheck(int seconds)
         {
-            var checks = seconds * 10;
-            for (int i = 0; i < checks && !_cts.Token.IsCancellationRequested; i++)
+            for (int i = 0; i < seconds * 20; i++)
             {
                 if (Console.KeyAvailable)
                 {
@@ -945,8 +1123,19 @@ namespace Tweeks
                         return;
                     }
                 }
-                await Task.Delay(100, _cts.Token);
+                await Task.Delay(50, _cts.Token);
             }
+        }
+
+        // ===== Load server list from servers.json =====
+        private Dictionary<string, string[]> LoadServersFromJson()
+        {
+            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "servers.json");
+            if (!File.Exists(path))
+                return new Dictionary<string, string[]>();
+
+            string json = File.ReadAllText(path);
+            return JsonConvert.DeserializeObject<Dictionary<string, string[]>>(json);
         }
         private async Task ApplyQuiet()
         {
@@ -959,6 +1148,7 @@ namespace Tweeks
                     Task.Run(() => OptimizeQoSAdvanced()),
                     Task.Run(() => OptimizeNetworkStackAdvanced()),
                     Task.Run(() => OptimizeWindowsNetworkSettings()),
+                    Task.Run(() => OptimizeTcpHeuristics()),
                     Task.Run(() => FlushNetworkAdvanced())
                 };
                 var dnsTask = FindOptimalDnsAsync();
@@ -982,7 +1172,8 @@ namespace Tweeks
                     if (key == null) return;
                     await Task.Run(() =>
                     {
-                        Parallel.ForEach(key.GetSubKeyNames(), interfaceName =>
+                        var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                        Parallel.ForEach(key.GetSubKeyNames(), options, interfaceName =>
                         {
                             try
                             {

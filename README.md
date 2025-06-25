@@ -2,9 +2,12 @@
 
 ## Building on Linux
 
-This project uses a simple `msbuild` wrapper script that relies on
-Mono's `xbuild` tool. If you encounter errors running `./msbuild`,
-install the `mono-xbuild` package:
+This project ships with a helper script named `msbuild` that tries to use
+any available MSBuild implementation. If running `./msbuild` results in an
+"MSBuild not found" message you simply need to install either Mono's tools or
+the .NET SDK.
+
+To install Mono on Ubuntu run:
 
 ```bash
 sudo apt-get update
