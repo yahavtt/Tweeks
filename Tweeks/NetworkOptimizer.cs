@@ -378,7 +378,7 @@ namespace Tweeks
             }
             catch { }
             lock (_cacheLock)
-                _cache[cacheKey] = new CacheItem<HashSet<string>>(processes, DateTime.UtcNow.AddSeconds(30));
+                _cache[cacheKey] = new CacheItem<HashSet<string>>(processes, DateTime.UtcNow.AddMinutes(CacheExpirationMinutes));
             return processes;
         }
 
@@ -501,8 +501,8 @@ namespace Tweeks
                 return "";
             var recent = buffer.TakeLast(3).ToArray();
             var trend = recent.Last() - recent.First();
-            if (trend < -10) return "↗";
-            else if (trend > 10) return "↘";
+            if (trend < -10) return "↘";
+            else if (trend > 10) return "↗";
             else return "→";
         }
         private static string GetPingStatus(long ping)
@@ -820,6 +820,14 @@ namespace Tweeks
         }
         private async Task<string> FindOptimalDnsAsync()
         {
+            var cacheKey = "OptimalDns";
+            lock (_cacheLock)
+            {
+                if (_cache.TryGetValue(cacheKey, out var cached) && cached is CacheItem<string> cacheItem)
+                    if (DateTime.UtcNow < cacheItem.Expiry)
+                        return cacheItem.Value;
+            }
+
             try
             {
                 var dnsTests = OptimizedDnsServers.Take(4).Select(async dns =>
@@ -832,9 +840,15 @@ namespace Tweeks
                 var bestDns = results.Where(r => r.Ping > 0)
                                      .OrderBy(r => r.Score)
                                      .FirstOrDefault();
-                return bestDns?.Dns.Address ?? OptimizedDnsServers.First().Address;
+                var best = bestDns?.Dns.Address ?? OptimizedDnsServers.First().Address;
+                lock (_cacheLock)
+                    _cache[cacheKey] = new CacheItem<string>(best, DateTime.UtcNow.AddMinutes(CacheExpirationMinutes));
+                return best;
             }
-            catch { return OptimizedDnsServers.First().Address; }
+            catch
+            {
+                return OptimizedDnsServers.First().Address;
+            }
         }
         private async Task ApplyDnsAdvanced(string primaryDns)
         {
