@@ -209,19 +209,29 @@ namespace Tweeks
             try
             {
                 Console.WriteLine("[+] Starting Network Optimization...");
+                var runningAppsResult = await GetRunningAppsOptimized();
+                _lastRunningGames = runningAppsResult.Item1;
+
                 var optimizationTasks = new[]
                 {
-                    Task.Run(() => OptimizeTcpAdvanced()),
-                    Task.Run(() => OptimizeQoSAdvanced()),
-                    Task.Run(() => OptimizeNetworkStackAdvanced()),
-                    Task.Run(() => OptimizeWindowsNetworkSettings()),
-                    Task.Run(() => FlushNetworkAdvanced())
-                };
+            Task.Run(() => OptimizeTcpAdvanced()),
+            Task.Run(() => OptimizeQoSAdvanced()),
+            Task.Run(() => OptimizeNetworkStackAdvanced()),
+            Task.Run(() => OptimizeWindowsNetworkSettings()),
+            Task.Run(() => FlushNetworkAdvanced()),
+            Task.Run(() => EnableTcpFastOpen()),
+            Task.Run(() => AggressiveFlushNetworkCache()),
+            Task.Run(() => SetQoSPolicyForRunningGames(_lastRunningGames)),
+            Task.Run(() => SetHighPriorityForRunningGames(_lastRunningGames))
+        };
+
                 var dnsTask = FindOptimalDnsAsync();
                 await Task.WhenAll(optimizationTasks.Concat(new[] { dnsTask }));
+
                 var bestDns = await dnsTask;
                 if (!string.IsNullOrEmpty(bestDns))
                     await ApplyDnsAdvanced(bestDns);
+
                 Console.WriteLine("[√] Network optimization complete!");
             }
             catch (Exception ex)
@@ -439,6 +449,49 @@ namespace Tweeks
             results.Sort();
             return results[results.Count / 2];
         }
+        private void SetHighPriorityForRunningGames(HashSet<string> runningApps)
+        {
+            var processesToBoost = Apps
+                .Where(app => runningApps.Contains(app.Name))
+                .SelectMany(app => app.ProcessNames);
+
+            foreach (var procName in processesToBoost)
+            {
+                var processes = Process.GetProcessesByName(procName);
+                foreach (var proc in processes)
+                {
+                    try
+                    {
+                        proc.PriorityClass = ProcessPriorityClass.High;
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private void SetQoSPolicyForRunningGames(HashSet<string> runningApps)
+        {
+            foreach (var app in Apps.Where(a => runningApps.Contains(a.Name)))
+            {
+                foreach (var proc in app.ProcessNames)
+                {
+                    ExecuteCommand("powershell", $"New-NetQosPolicy -Name \"QoS_{proc}\" -AppPathNameMatchCondition \"{proc}.exe\" -PriorityValue8021Action 5");
+                }
+            }
+        }
+        private void EnableTcpFastOpen()
+        {
+            ExecuteCommand("netsh", "int tcp set global fastopen=enabled");
+        }
+
+        private void AggressiveFlushNetworkCache()
+        {
+            ExecuteCommand("ipconfig", "/flushdns");
+            ExecuteCommand("arp", "-d *");
+        }
+
+
+
 
         private async Task<long> SendPingAsync(string server)
         {
@@ -543,9 +596,10 @@ namespace Tweeks
                 var conns = ipProps.GetActiveTcpConnections();
                 foreach (var conn in conns)
                 {
-                    if (conn.State == TcpState.Established && conn.LocalEndPoint.Port > 1000 &&
+                    if (conn.State == TcpState.Established &&
+                        conn.LocalEndPoint.Port > 1000 &&
                         conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork &&
-                        conn.RemoteEndPoint.Port >= 4000 && conn.RemoteEndPoint.Port <= 45000) // טווח פורטים אופייני לפורטנייט
+                        conn.RemoteEndPoint.Port >= 3000 && conn.RemoteEndPoint.Port <= 50000) // טווח רחב יותר כללי למשחקים
                     {
                         var ip = conn.RemoteEndPoint.Address.ToString();
                         if (!IsPrivateIp(IPAddress.Parse(ip)))
@@ -556,6 +610,7 @@ namespace Tweeks
             catch { }
             return null;
         }
+
 
         // ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
         private string TryDetectDiscordVoiceServer()
