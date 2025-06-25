@@ -665,9 +665,9 @@ namespace SystemTweeks
                     foreach (var line in lines)
                     {
                         var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                        if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            if (int.TryParse(parts[3], out int pid) && pid == processId)
                             {
                                 string remoteEndpoint = parts[2];
                                 var ipPort = remoteEndpoint.Split(':');
@@ -743,9 +743,9 @@ namespace SystemTweeks
                             foreach (var line in lines)
                             {
                                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                                if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                    if (int.TryParse(parts[3], out int pid) && pid == proc.Id)
                                     {
                                         string remoteEndpoint = parts[2];
                                         var ipPort = remoteEndpoint.Split(':');
@@ -798,9 +798,9 @@ namespace SystemTweeks
                             foreach (var line in lines)
                             {
                                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                                if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                    if (int.TryParse(parts[3], out int pid) && pid == proc.Id)
                                     {
                                         string remoteEndpoint = parts[2];
                                         var ipPort = remoteEndpoint.Split(':');
