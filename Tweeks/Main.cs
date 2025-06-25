@@ -168,6 +168,13 @@ namespace Tweeks
                 Thread.Sleep(100);
             }
 
+            _network.Value.StopAutoOptimize();
+            try
+            {
+                monitorTask.Wait();
+            }
+            catch { }
+
             Console.Clear();
             Console.WriteLine("Stopping monitor... Returning to Network Optimizer Menu...");
             Thread.Sleep(500);
