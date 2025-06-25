@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Simple wrapper around xbuild to mimic msbuild on Linux
+exec xbuild "$@"
