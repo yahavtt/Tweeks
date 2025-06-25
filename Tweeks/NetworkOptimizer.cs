@@ -479,24 +479,21 @@ namespace Tweeks
             try
             {
                 var procs = Process.GetProcessesByName("FortniteClient-Win64-Shipping");
-                if (procs.Length == 0) procs = Process.GetProcessesByName("FortniteLauncher");
+                if (procs.Length == 0)
+                    procs = Process.GetProcessesByName("FortniteLauncher");
+
                 foreach (var proc in procs)
                 {
-                    Console.WriteLine($"[DEBUG] Checking process: {proc.ProcessName}, ID: {proc.Id}");
                     var serverIp = GetGameServerIp(proc.Id);
                     if (!string.IsNullOrEmpty(serverIp))
-                    {
-                        Console.WriteLine($"[DEBUG] Found server IP: {serverIp}");
                         return serverIp;
-                    }
                 }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DEBUG] Exception in TryDetectFortniteServer: {ex.Message}");
-            }
+            catch { }
             return null;
         }
+
+
         private string GetGameServerIp(int processId)
         {
             try
@@ -505,21 +502,17 @@ namespace Tweeks
                 var conns = ipProps.GetActiveTcpConnections();
                 foreach (var conn in conns)
                 {
-                    // Add debug:
                     if (conn.State == TcpState.Established && conn.LocalEndPoint.Port > 1000 &&
-                        conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork)
+                        conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork &&
+                        conn.RemoteEndPoint.Port >= 4000 && conn.RemoteEndPoint.Port <= 45000) // טווח פורטים אופייני לפורטנייט
                     {
                         var ip = conn.RemoteEndPoint.Address.ToString();
-                        Console.WriteLine($"[DEBUG] Found TCP connection: PID={processId}, IP={ip}, Port={conn.RemoteEndPoint.Port}");
-                        if (!ip.StartsWith("127.") && !ip.StartsWith("10.") && !ip.StartsWith("192.168.") && !ip.StartsWith("172."))
+                        if (!IsPrivateIp(IPAddress.Parse(ip)))
                             return ip;
                     }
                 }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[DEBUG] Exception in GetGameServerIp: {ex.Message}");
-            }
+            catch { }
             return null;
         }
 
