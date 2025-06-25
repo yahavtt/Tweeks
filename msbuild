@@ -1,3 +1,7 @@
 #!/usr/bin/env bash
 # Simple wrapper around xbuild to mimic msbuild on Linux
+if ! command -v xbuild >/dev/null 2>&1; then
+    echo "xbuild not found. Install the mono-xbuild package." >&2
+    exit 1
+fi
 exec xbuild "$@"
