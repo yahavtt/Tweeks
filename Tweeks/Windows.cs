@@ -12,6 +12,8 @@ namespace Tweeks
     internal class Windows : SystemInfo
     {
 
+        private static readonly TimeSpan ServiceStopTimeout = TimeSpan.FromSeconds(5);
+
         public bool Apply()
         {
             WriteColored("\n🚀 Windows OPTIMIZATION", ConsoleColor.Cyan);
@@ -89,14 +91,13 @@ namespace Tweeks
             {
                 Try(() =>
                 {
-                    ServiceController sc = new ServiceController(name);
+                    using var sc = new ServiceController(name);
                     if (sc.Status != ServiceControllerStatus.Stopped &&
                         sc.Status != ServiceControllerStatus.StopPending)
                     {
                         sc.Stop();
-                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(10));
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, ServiceStopTimeout);
                     }
-                    sc.Dispose();
                 });
 
                 Try(() =>
@@ -105,15 +106,31 @@ namespace Tweeks
                         "Start", 4, RegistryValueKind.DWord));
             }
 
-            Try(() =>
+            DisableXboxScheduledTasks();
+        }
+
+        private static void DisableXboxScheduledTasks()
+        {
+            string[] tasks =
             {
-                Process.Start(new ProcessStartInfo
+                @"\Microsoft\XblGameSave\XblGameSaveTask",
+                @"\Microsoft\XblGameSave\XblGameSaveTaskLogon"
+            };
+
+            foreach (string task in tasks)
+            {
+                Try(() =>
                 {
-                    FileName = @"C:\Path\To\DisableXboxTasks.bat", // שנה נתיב
-                    UseShellExecute = true,
-                    Verb = "runas"
+                    using var proc = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "schtasks",
+                        Arguments = $"/change /tn {task} /disable",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    });
+                    proc?.WaitForExit(5000);
                 });
-            });
+            }
         }
 
         internal static void DisableAutomaticUpdates()

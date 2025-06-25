@@ -147,21 +147,17 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var proc = new Process())
+            using (var proc = Process.Start(new ProcessStartInfo
             {
-                proc.StartInfo = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = arguments,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-
-                proc.Start();
-                proc.WaitForExit(3000); // 3 second timeout
-
-                return !proc.HasExited || proc.ExitCode == 0;
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            }))
+            {
+                proc?.WaitForExit(3000); // 3 second timeout
+                return proc != null && proc.ExitCode == 0;
             }
         }
         catch (UnauthorizedAccessException)
@@ -185,14 +181,11 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    key.SetValue("PowerMizerEnable", 1, RegistryValueKind.DWord);
-                    key.SetValue("PowerMizerLevel", 1, RegistryValueKind.DWord);
-                }
-            }
+                key.SetValue("PowerMizerEnable", 1, RegistryValueKind.DWord);
+                key.SetValue("PowerMizerLevel", 1, RegistryValueKind.DWord);
+            });
         }
         catch (Exception ex)
         {
@@ -204,15 +197,12 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    key.SetValue("TextureFilteringAnisotropic", 16, RegistryValueKind.DWord);
-                    key.SetValue("TextureFilteringQuality", 2, RegistryValueKind.DWord);
-                    key.SetValue("TextureFilteringNegativeLODBias", 1, RegistryValueKind.DWord);
-                }
-            }
+                key.SetValue("TextureFilteringAnisotropic", 16, RegistryValueKind.DWord);
+                key.SetValue("TextureFilteringQuality", 2, RegistryValueKind.DWord);
+                key.SetValue("TextureFilteringNegativeLODBias", 1, RegistryValueKind.DWord);
+            });
         }
         catch (Exception ex)
         {
@@ -224,13 +214,7 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
-            {
-                if (key != null)
-                {
-                    key.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord);
-                }
-            }
+            ModifyNvidiaRegistry(key => key.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord));
         }
         catch (Exception ex)
         {
@@ -242,14 +226,11 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    key.SetValue("CUDACache", 1, RegistryValueKind.DWord);
-                    key.SetValue("ShaderCache", 1, RegistryValueKind.DWord);
-                }
-            }
+                key.SetValue("CUDACache", 1, RegistryValueKind.DWord);
+                key.SetValue("ShaderCache", 1, RegistryValueKind.DWord);
+            });
         }
         catch (Exception ex)
         {
@@ -264,38 +245,27 @@ public class Nvidia : SystemInfo
             double ramGB = GetTotalRamMB() / 1024.0;
             int cpuCores = GetCpuCores();
 
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    if (ramGB >= 32)
-                    {
-                        key.SetValue("PreRenderLimit", 8, RegistryValueKind.DWord);
-                    }
-                    else if (ramGB >= 16)
-                    {
-                        key.SetValue("PreRenderLimit", 4, RegistryValueKind.DWord);
-                    }
-                    else if (ramGB >= 8)
-                    {
-                        key.SetValue("PreRenderLimit", 2, RegistryValueKind.DWord);
-                    }
-                    else
-                    {
-                        key.SetValue("PreRenderLimit", 1, RegistryValueKind.DWord);
-                    }
+                if (ramGB >= 32)
+                    key.SetValue("PreRenderLimit", 8, RegistryValueKind.DWord);
+                else if (ramGB >= 16)
+                    key.SetValue("PreRenderLimit", 4, RegistryValueKind.DWord);
+                else if (ramGB >= 8)
+                    key.SetValue("PreRenderLimit", 2, RegistryValueKind.DWord);
+                else
+                    key.SetValue("PreRenderLimit", 1, RegistryValueKind.DWord);
 
-                    if (cpuCores >= 16)
-                    {
-                        key.SetValue("CPUCount", cpuCores, RegistryValueKind.DWord);
-                        key.SetValue("ThreadedOptimization", 2, RegistryValueKind.DWord);
-                    }
-                    else if (cpuCores >= 8)
-                    {
-                        key.SetValue("CPUCount", cpuCores, RegistryValueKind.DWord);
-                    }
+                if (cpuCores >= 16)
+                {
+                    key.SetValue("CPUCount", cpuCores, RegistryValueKind.DWord);
+                    key.SetValue("ThreadedOptimization", 2, RegistryValueKind.DWord);
                 }
-            }
+                else if (cpuCores >= 8)
+                {
+                    key.SetValue("CPUCount", cpuCores, RegistryValueKind.DWord);
+                }
+            });
         }
         catch (Exception ex)
         {
@@ -325,14 +295,12 @@ public class Nvidia : SystemInfo
         try
         {
             string profilePath = $@"{NVIDIA_REGISTRY_PATH}\Profiles\{appName}";
-            using (var key = Registry.LocalMachine.CreateSubKey(profilePath))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    key.SetValue("PowerManagement", 1, RegistryValueKind.DWord);
-                    key.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord);
-                }
-            }
+                using var subKey = key.CreateSubKey($"Profiles\\{appName}");
+                subKey?.SetValue("PowerManagement", 1, RegistryValueKind.DWord);
+                subKey?.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord);
+            });
         }
         catch
         {
@@ -405,9 +373,15 @@ public class Nvidia : SystemInfo
     public void RunSafeOptimizations()
     {
         CreateRestorePoint();
-        Thread.Sleep(2000);
         ApplyNvidiaOptimizations();
         OptimizeNvidiaServices();
+    }
+
+    private static void ModifyNvidiaRegistry(Action<RegistryKey> action)
+    {
+        using var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH);
+        if (key != null)
+            action(key);
     }
 
     public void RevertOptimizations()
@@ -437,34 +411,18 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    // ✅ עדיפות לביצועים מקסימליים
-                    key.SetValue("PowerMizerDefaultAC", 1, RegistryValueKind.DWord);
-                    key.SetValue("PerfLevelSrc", 2, RegistryValueKind.DWord);
-
-                    // ✅ Low Latency Mode
-                    key.SetValue("LowLatencyMode", 1, RegistryValueKind.DWord);
-
-                    // ✅ G-SYNC פעיל אם נתמך
-                    key.SetValue("GSyncEnable", 1, RegistryValueKind.DWord);
-
-                    // ✅ תצוגה מרובה – ביצועים מיטביים
-                    key.SetValue("MultiDisplayPowerSaver", 0, RegistryValueKind.DWord);
-
-                    // ✅ דרייבר Cache
-                    key.SetValue("DriverMemoryCache", 1, RegistryValueKind.DWord);
-
-                    // ✅ Vulkan/OpenGL preloading
-                    key.SetValue("VulkanShaderCache", 1, RegistryValueKind.DWord);
-                    key.SetValue("OpenGLPreloadShaders", 1, RegistryValueKind.DWord);
-
-                    // ✅ CUDA peer-to-peer
-                    key.SetValue("CUDAPeerToPeer", 1, RegistryValueKind.DWord);
-                }
-            }
+                key.SetValue("PowerMizerDefaultAC", 1, RegistryValueKind.DWord);
+                key.SetValue("PerfLevelSrc", 2, RegistryValueKind.DWord);
+                key.SetValue("LowLatencyMode", 1, RegistryValueKind.DWord);
+                key.SetValue("GSyncEnable", 1, RegistryValueKind.DWord);
+                key.SetValue("MultiDisplayPowerSaver", 0, RegistryValueKind.DWord);
+                key.SetValue("DriverMemoryCache", 1, RegistryValueKind.DWord);
+                key.SetValue("VulkanShaderCache", 1, RegistryValueKind.DWord);
+                key.SetValue("OpenGLPreloadShaders", 1, RegistryValueKind.DWord);
+                key.SetValue("CUDAPeerToPeer", 1, RegistryValueKind.DWord);
+            });
 
             WriteColored("Applied additional NVIDIA safe tweaks", ConsoleColor.Cyan);
         }
@@ -477,16 +435,13 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+            ModifyNvidiaRegistry(key =>
             {
-                if (key != null)
-                {
-                    key.SetValue("MaxPreRenderedFrames", 1, RegistryValueKind.DWord);
-                    key.SetValue("OGL_TripleBuffer", 1, RegistryValueKind.DWord);
-                    key.SetValue("VsyncMode", 2, RegistryValueKind.DWord);
-                    key.SetValue("PreferredPowerState", 1, RegistryValueKind.DWord);
-                }
-            }
+                key.SetValue("MaxPreRenderedFrames", 1, RegistryValueKind.DWord);
+                key.SetValue("OGL_TripleBuffer", 1, RegistryValueKind.DWord);
+                key.SetValue("VsyncMode", 2, RegistryValueKind.DWord);
+                key.SetValue("PreferredPowerState", 1, RegistryValueKind.DWord);
+            });
 
             // Disable MPO separately
             Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", 5, RegistryValueKind.DWord);

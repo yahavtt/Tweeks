@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Simple wrapper around xbuild to mimic msbuild on Linux
-if ! command -v xbuild >/dev/null 2>&1; then
-    echo "xbuild not found. Install the mono-xbuild package." >&2
+# Simple wrapper to invoke MSBuild in this environment
+if command -v dotnet >/dev/null 2>&1; then
+    exec dotnet msbuild "$@"
+elif command -v msbuild >/dev/null 2>&1; then
+    exec msbuild "$@"
+elif command -v xbuild >/dev/null 2>&1; then
+    exec xbuild "$@"
+else
+    echo "MSBuild not found. Install dotnet or mono-xbuild." >&2
     exit 1
 fi
-exec xbuild "$@"

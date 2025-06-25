@@ -545,8 +545,7 @@ namespace Tweeks
                     FileName = fileName,
                     Arguments = arguments,
                     UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true
+                    CreateNoWindow = true
                 }))
                 {
                     process?.WaitForExit(5000); // 5 second timeout

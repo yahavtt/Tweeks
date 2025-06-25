@@ -49,7 +49,7 @@ namespace Tweeks
         };
 
         // Browser processes to close
-        private readonly string[] browserProcesses = new string[]
+        private static readonly string[] browserProcesses =
         {
             "chrome", "msedge", "brave", "firefox", "iexplore"
         };
@@ -208,8 +208,6 @@ namespace Tweeks
             // Close browsers first to prevent file locks
             CloseBrowsers();
 
-            // Wait a moment for processes to fully close
-            Thread.Sleep(2000);
 
             // Clean basic system temp files
             CleanSystemTempFiles();
@@ -338,38 +336,36 @@ namespace Tweeks
 
             // Clean both roaming and local profiles
             string[] firefoxPaths = { firefoxRoaming, firefoxLocal };
+            string[] subFolders =
+            {
+                "cache2",
+                "shader-cache",
+                "thumbnails",
+                "crashes",
+                "minidumps",
+                "sessionstore-backups",
+                "storage\\temporary",
+                "storage\\default\\*\\cache",
+                "OfflineCache"
+            };
 
             foreach (string firefoxPath in firefoxPaths)
             {
-                if (Directory.Exists(firefoxPath))
-                {
-                    foreach (var profileDir in Directory.GetDirectories(firefoxPath))
-                    {
-                        try
-                        {
-                            // Clean cache and temporary data
-                            var tempPaths = new[]
-                            {
-                                Path.Combine(profileDir, "cache2"),
-                                Path.Combine(profileDir, "shader-cache"),
-                                Path.Combine(profileDir, "thumbnails"),
-                                Path.Combine(profileDir, "crashes"),
-                                Path.Combine(profileDir, "minidumps"),
-                                Path.Combine(profileDir, "sessionstore-backups"),
-                                Path.Combine(profileDir, "storage\\temporary"),
-                                Path.Combine(profileDir, "storage\\default\\*\\cache"),
-                                Path.Combine(profileDir, "OfflineCache")
-                            };
+                if (!Directory.Exists(firefoxPath))
+                    continue;
 
-                            foreach (var tempPath in tempPaths)
-                            {
-                                CleanPath(tempPath);
-                            }
-                        }
-                        catch (Exception ex)
+                foreach (var profileDir in Directory.GetDirectories(firefoxPath))
+                {
+                    try
+                    {
+                        foreach (var sub in subFolders)
                         {
-                            WriteColored($"[-] Error cleaning Firefox profile {profileDir}: {ex.Message}", ConsoleColor.Red);
+                            CleanPath(Path.Combine(profileDir, sub));
                         }
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteColored($"[-] Error cleaning Firefox profile {profileDir}: {ex.Message}", ConsoleColor.Red);
                     }
                 }
             }
@@ -475,6 +471,9 @@ namespace Tweeks
 
         private void CleanPath(string path)
         {
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
             try
             {
                 if (File.Exists(path))
