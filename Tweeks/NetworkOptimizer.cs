@@ -300,8 +300,18 @@ namespace Tweeks
                 if (runningApps.Contains("Fortnite"))
                 {
                     var ip = TryDetectFortniteServer();
-                    if (ip != null)
+                    var fortniteInfo = Apps.FirstOrDefault(a => a.Name == "Fortnite");
+                    if (string.IsNullOrEmpty(ip))
                     {
+                        Console.WriteLine("[DEBUG] Fallback for Fortnite, servers count: " + (fortniteInfo?.Servers?.Length ?? 0));
+                        if (!activeServers.Any(t => t.Item1 == "Fortnite"))
+                        {
+                            activeServers.Add(new Tuple<string, string[]>("Fortnite", fortniteInfo?.Servers?.Length > 0 ? fortniteInfo.Servers : FallbackServers));
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine("[DEBUG] Detected Fortnite server " + ip);
                         activeServers.RemoveAll(t => t.Item1 == "Fortnite");
                         activeServers.Add(new Tuple<string, string[]>("Fortnite", new[] { ip }));
                     }
@@ -309,8 +319,16 @@ namespace Tweeks
                 if (runningApps.Contains("Roblox"))
                 {
                     var ip = TryDetectRobloxServer();
-                    if (ip != null)
+                    var robloxInfo = Apps.FirstOrDefault(a => a.Name == "Roblox");
+                    if (string.IsNullOrEmpty(ip))
                     {
+                        Console.WriteLine("[DEBUG] Fallback for Roblox, servers count: " + (robloxInfo?.Servers?.Length ?? 0));
+                        if (!activeServers.Any(t => t.Item1 == "Roblox"))
+                            activeServers.Add(new Tuple<string, string[]>("Roblox", robloxInfo?.Servers?.Length > 0 ? robloxInfo.Servers : FallbackServers));
+                    }
+                    else
+                    {
+                        Console.WriteLine("[DEBUG] Detected Roblox server " + ip);
                         activeServers.RemoveAll(t => t.Item1 == "Roblox");
                         activeServers.Add(new Tuple<string, string[]>("Roblox", new[] { ip }));
                     }
@@ -320,8 +338,16 @@ namespace Tweeks
                 if (runningApps.Contains("Counter-Strike 2"))
                 {
                     var ip = TryDetectCounterStrikeServer();
-                    if (!string.IsNullOrEmpty(ip))
+                    var csInfo = Apps.FirstOrDefault(a => a.Name == "Counter-Strike 2");
+                    if (string.IsNullOrEmpty(ip))
                     {
+                        Console.WriteLine("[DEBUG] Fallback for Counter-Strike 2, servers count: " + (csInfo?.Servers?.Length ?? 0));
+                        if (!activeServers.Any(t => t.Item1 == "Counter-Strike 2"))
+                            activeServers.Add(new Tuple<string, string[]>("Counter-Strike 2", csInfo?.Servers?.Length > 0 ? csInfo.Servers : FallbackServers));
+                    }
+                    else
+                    {
+                        Console.WriteLine("[DEBUG] Detected Counter-Strike 2 server " + ip);
                         activeServers.RemoveAll(t => t.Item1 == "Counter-Strike 2");
                         activeServers.Add(new Tuple<string, string[]>("Counter-Strike 2", new[] { ip }));
                     }
@@ -416,7 +442,10 @@ namespace Tweeks
                 return Task.FromResult(FallbackServers.Select(s => new Tuple<string, string[]>(s, new[] { s })).ToList());
             foreach (var app in Apps.Where(a => runningApps.Contains(a.Name)).OrderByDescending(a => a.Priority))
             {
-                activeServers.Add(new Tuple<string, string[]>(app.Name, app.Servers));
+                var servers = (app.Servers == null || app.Servers.Length == 0) ? FallbackServers : app.Servers;
+                if (servers == FallbackServers)
+                    Console.WriteLine($"[DEBUG] Fallback for {app.Name}, servers count: 0");
+                activeServers.Add(new Tuple<string, string[]>(app.Name, servers));
             }
             return Task.FromResult(activeServers.Any() ? activeServers : FallbackServers.Select(s => new Tuple<string, string[]>(s, new[] { s })).ToList());
         }

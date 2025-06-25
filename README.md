@@ -2,10 +2,11 @@
 
 ## Building on Linux
 
-This project ships with a helper script named `msbuild` that tries to use
-any available MSBuild implementation. If running `./msbuild` results in an
-"MSBuild not found" message you simply need to install either Mono's tools or
-the .NET SDK.
+This project ships with a helper script named `msbuild` that tries to use any
+available MSBuild implementation. **Always invoke this script as `./msbuild`**
+(note the `./`) so the wrapper can locate `dotnet`, `msbuild` or `xbuild` on your
+system. If running `./msbuild` prints "MSBuild not found" you simply need to
+install either Mono's build tools or the .NET SDK.
 
 To install Mono on Ubuntu run:
 
@@ -31,4 +32,10 @@ install it with:
 
 ```bash
 sudo apt-get install -y dotnet-sdk-8.0
+```
+
+After installation you can verify it worked by running:
+
+```bash
+dotnet --version
 ```
