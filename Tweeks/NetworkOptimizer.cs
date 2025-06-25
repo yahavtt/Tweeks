@@ -667,7 +667,11 @@ namespace SystemTweeks
                         var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                         if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                         {
+
                             if (int.TryParse(parts[parts.Length - 1], out int pid) && pid == processId)
+
+                            if (int.TryParse(parts[^1], out int pid) && pid == processId)
+
                             {
                                 string remoteEndpoint = parts[2];
                                 int colonIdx = remoteEndpoint.LastIndexOf(':');
@@ -745,7 +749,11 @@ namespace SystemTweeks
                                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                                 if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                                 {
+
                                     if (int.TryParse(parts[parts.Length - 1], out int pid) && pid == proc.Id)
+
+                                    if (int.TryParse(parts[^1], out int pid) && pid == proc.Id)
+
                                     {
                                         string remoteEndpoint = parts[2];
                                         int colonIdx = remoteEndpoint.LastIndexOf(':');
@@ -800,7 +808,11 @@ namespace SystemTweeks
                                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                                 if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                                 {
+
                                     if (int.TryParse(parts[parts.Length - 1], out int pid) && pid == proc.Id)
+
+                                    if (int.TryParse(parts[^1], out int pid) && pid == proc.Id)
+
                                     {
                                         string remoteEndpoint = parts[2];
                                         int colonIdx = remoteEndpoint.LastIndexOf(':');
