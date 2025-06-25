@@ -31,3 +31,20 @@ C:\Users\delux\Desktop\Tweeksרכקר'\Tweeks\obj\Release\Tweeks.csproj.CoreComp
 C:\Users\delux\Desktop\Tweeksרכקר'\Tweeks\obj\Release\Tweeks.csproj.Up2Date
 C:\Users\delux\Desktop\Tweeksרכקר'\Tweeks\obj\Release\Tweeks.exe
 C:\Users\delux\Desktop\Tweeksרכקר'\Tweeks\obj\Release\Tweeks.pdb
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\Tweeks.exe.config
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\Tweeks.exe
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\Tweeks.pdb
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\AuthLibNETFRAME.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\Microsoft.Win32.Registry.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\Newtonsoft.Json.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.Diagnostics.EventLog.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.Security.Principal.Windows.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.ServiceProcess.ServiceController.dll
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.Diagnostics.EventLog.xml
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.Security.Principal.Windows.xml
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\bin\Release\System.ServiceProcess.ServiceController.xml
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\obj\Release\Tweeks.csproj.AssemblyReference.cache
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\obj\Release\Tweeks.csproj.CoreCompileInputs.cache
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\obj\Release\Tweeks.csproj.Up2Date
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\obj\Release\Tweeks.exe
+C:\Users\delux\Desktop\Tweeks vs1\Tweeks\obj\Release\Tweeks.pdb

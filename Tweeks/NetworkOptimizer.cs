@@ -34,11 +34,17 @@ namespace Tweeks
             {
                 Name = "Roblox",
                 ProcessNames = new[] { "RobloxPlayerBeta", "RobloxPlayer", "Roblox" },
-                Servers = new[]
-                {
-                    "setup.roblox.com", "assetgame.roblox.com",
-                    "games.roblox.com", "api.roblox.com", "data.roblox.com"
-                },
+               Servers = new[]
+               {
+                  "13.82.114.182",  // דוגמה IP שרת Roblox EU (צריך לעדכן לפי מה שמצאת)
+                  "13.82.114.183",
+                  "setup.roblox.com",
+                  "assetgame.roblox.com",
+                  "games.roblox.com",
+                  "api.roblox.com",
+                  "data.roblox.com"
+               },
+
                 Priority = 10
             },
             new AppInfo
@@ -270,6 +276,15 @@ namespace Tweeks
                         activeServers.Add(new Tuple<string, string[]>("Fortnite", new[] { ip }));
                     }
                 }
+                if (runningApps.Contains("Roblox"))
+                {
+                    var ip = TryDetectRobloxServer();
+                    if (ip != null)
+                    {
+                        activeServers.RemoveAll(t => t.Item1 == "Roblox");
+                        activeServers.Add(new Tuple<string, string[]>("Roblox", new[] { ip }));
+                    }
+                }
 
                 // אם Counter-Strike 2 פתוח – ננסה לזהות שרת פעיל
                 if (runningApps.Contains("Counter-Strike 2"))
@@ -312,10 +327,10 @@ namespace Tweeks
                 Console.Clear();
                 Console.WriteLine("┌─────────────────────────────────────────────┐");
                 Console.WriteLine("│        Network Optimizer - Live             │");
-                Console.WriteLine("│     Press Q, ESC, או ק to exit monitor      │");
+                Console.WriteLine("│     Press Q, ESC,  to exit monitor          │");
                 Console.WriteLine("└─────────────────────────────────────────────┘\n");
                 DisplayResults(results);
-                Console.WriteLine($"\nNext check in {intervalSeconds}s... (Q/ESC/ק to exit)");
+                Console.WriteLine($"\nNext check in {intervalSeconds}s... (Q/ESC/ to exit)");
                 await WaitWithKeyCheck(intervalSeconds);
             }
             catch (Exception ex)
@@ -385,6 +400,25 @@ namespace Tweeks
             UpdatePingHistory(appName, ping);
             return new Tuple<string, long, bool>(appName, ping, ping > 0);
         }
+        private string TryDetectRobloxServer()
+        {
+            try
+            {
+                var procs = Process.GetProcessesByName("RobloxPlayerBeta");
+                if (procs.Length == 0)
+                    procs = Process.GetProcessesByName("RobloxPlayer");
+
+                foreach (var proc in procs)
+                {
+                    var ip = GetGameServerIp(proc.Id);
+                    if (!string.IsNullOrEmpty(ip))
+                        return ip;
+                }
+            }
+            catch { }
+            return null;
+        }
+
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
