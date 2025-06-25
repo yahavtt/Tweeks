@@ -21,6 +21,8 @@ namespace Tweeks
         private readonly SemaphoreSlim _optimizationSemaphore = new SemaphoreSlim(1, 1);
         private const int MaxHistorySize = 8;
         private const int CacheExpirationMinutes = 2;
+        private const int MaxConcurrentPings = 8;
+        private readonly SemaphoreSlim _pingSemaphore = new SemaphoreSlim(MaxConcurrentPings);
         private volatile HashSet<string> _lastRunningGames = new HashSet<string>();
         private DateTime _lastProcessScan = DateTime.MinValue;
         private readonly TimeSpan ProcessScanInterval = TimeSpan.FromSeconds(3);
@@ -408,6 +410,7 @@ namespace Tweeks
 
         private async Task<long> SendPingAsync(string server)
         {
+            await _pingSemaphore.WaitAsync();
             try
             {
                 using (var ping = new Ping())
@@ -418,6 +421,10 @@ namespace Tweeks
                 }
             }
             catch { }
+            finally
+            {
+                _pingSemaphore.Release();
+            }
             return -1;
         }
 
