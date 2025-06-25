@@ -61,16 +61,16 @@ public class Nvidia : SystemInfo
         }
 
         // Batch commands for efficiency
-        var commands = new[]
+        Tuple<string, string>[] commands =
         {
-        ("sc.exe", "stop NvTelemetryContainer"),
-        ("sc.exe", "config NvTelemetryContainer start= disabled")
-    };
+            Tuple.Create("sc.exe", "stop NvTelemetryContainer"),
+            Tuple.Create("sc.exe", "config NvTelemetryContainer start= disabled")
+        };
 
         int successCount = 0;
-        foreach (var (exe, args) in commands)
+        foreach (var cmd in commands)
         {
-            if (RunCommandSilent(exe, args))
+            if (RunCommandSilent(cmd.Item1, cmd.Item2))
                 successCount++;
         }
 
