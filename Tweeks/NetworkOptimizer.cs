@@ -388,28 +388,34 @@ namespace Tweeks
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
-            for (int tries = 0; tries < 2; tries++)
+            const int attemptsPerServer = 3;
+            var averages = new List<long>();
+
+            foreach (var server in servers)
             {
-                var pingTasks = servers.Select(async server =>
+                long total = 0;
+                int successes = 0;
+                for (int i = 0; i < attemptsPerServer; i++)
                 {
                     try
                     {
                         using (var ping = new Ping())
                         {
                             var reply = await ping.SendPingAsync(server, 700);
-                            return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                            if (reply.Status == IPStatus.Success)
+                            {
+                                total += reply.RoundtripTime;
+                                successes++;
+                            }
                         }
                     }
-                    catch { return -1; }
-                });
-
-                var results = await Task.WhenAll(pingTasks);
-                var good = results.Where(r => r > 0).OrderBy(r => r).ToArray();
-
-                if (good.Length > 0) return good[0];
-                await Task.Delay(250);
+                    catch { }
+                }
+                if (successes > 0)
+                    averages.Add(total / successes);
             }
-            return -1;
+
+            return averages.Count > 0 ? (long)averages.Average() : -1;
         }
 
         private void UpdatePingHistory(string name, long pingValue)
