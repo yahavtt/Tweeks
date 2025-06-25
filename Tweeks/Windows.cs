@@ -106,15 +106,31 @@ namespace Tweeks
                         "Start", 4, RegistryValueKind.DWord));
             }
 
-            Try(() =>
+            DisableXboxScheduledTasks();
+        }
+
+        private static void DisableXboxScheduledTasks()
+        {
+            string[] tasks =
             {
-                Process.Start(new ProcessStartInfo
+                @"\Microsoft\XblGameSave\XblGameSaveTask",
+                @"\Microsoft\XblGameSave\XblGameSaveTaskLogon"
+            };
+
+            foreach (string task in tasks)
+            {
+                Try(() =>
                 {
-                    FileName = @"C:\Path\To\DisableXboxTasks.bat", // שנה נתיב
-                    UseShellExecute = true,
-                    Verb = "runas"
+                    using var proc = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "schtasks",
+                        Arguments = $"/change /tn {task} /disable",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    });
+                    proc?.WaitForExit(5000);
                 });
-            });
+            }
         }
 
         internal static void DisableAutomaticUpdates()
