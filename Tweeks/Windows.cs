@@ -91,7 +91,7 @@ namespace Tweeks
             {
                 Try(() =>
                 {
-                    using var sc = new ServiceController(name);
+                    using (var sc = new ServiceController(name))
                     if (sc.Status != ServiceControllerStatus.Stopped &&
                         sc.Status != ServiceControllerStatus.StopPending)
                     {
@@ -121,14 +121,16 @@ namespace Tweeks
             {
                 Try(() =>
                 {
-                    using var proc = Process.Start(new ProcessStartInfo
+                    using (var proc = Process.Start(new ProcessStartInfo
                     {
                         FileName = "schtasks",
                         Arguments = $"/change /tn {task} /disable",
                         UseShellExecute = false,
                         CreateNoWindow = true
-                    });
-                    proc?.WaitForExit(5000);
+                    }))
+                    {
+                        proc?.WaitForExit(5000);
+                    }
                 });
             }
         }

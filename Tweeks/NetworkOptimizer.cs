@@ -30,6 +30,7 @@ namespace Tweeks
         private DateTime _lastDnsCheck = DateTime.MinValue;
         private readonly TimeSpan DnsCheckInterval = TimeSpan.FromSeconds(60);
 
+
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
 
         public NetworkOptimizer()
@@ -570,19 +571,47 @@ namespace Tweeks
 
 
 
+        // ===== Resolve host names with caching =====
+        private async Task<IPAddress> ResolveHostAsync(string server)
+        {
+            if (IPAddress.TryParse(server, out var ip))
+                return ip;
+
+            string cacheKey = $"dns_{server}";
+            if (Cache.Get(cacheKey) is IPAddress cached)
+                return cached;
+
+            try
+            {
+                var addresses = await Dns.GetHostAddressesAsync(server);
+                var address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                if (address != null)
+                    Cache.Set(cacheKey, address, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
+                return address;
+            }
+            catch { return null; }
+        }
+
         // ===== Improved async ping with timeout =====
         private async Task<long> SendPingAsync(string server, int timeoutMs = 500)
         {
-            using (var ping = new Ping())
-            using (var cts = new CancellationTokenSource(timeoutMs))
+            try
             {
-                try
+                var ip = await ResolveHostAsync(server);
+                if (ip == null) return -1;
+                using (var ping = new Ping())
                 {
-                    var reply = await ping.SendPingAsync(server, timeoutMs);
+                    var reply = await ping.SendPingAsync(ip, timeoutMs);
                     return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
                 }
-                catch (PingException) { return -1; }
-                catch (OperationCanceledException) { return -1; }
+            }
+            catch (PingException)
+            {
+                return -1;
+            }
+            catch (SocketException)
+            {
+                return -1;
             }
         }
 
