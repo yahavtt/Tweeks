@@ -297,9 +297,11 @@ public class Nvidia : SystemInfo
             string profilePath = $@"{NVIDIA_REGISTRY_PATH}\Profiles\{appName}";
             ModifyNvidiaRegistry(key =>
             {
-                using var subKey = key.CreateSubKey($"Profiles\\{appName}");
-                subKey?.SetValue("PowerManagement", 1, RegistryValueKind.DWord);
-                subKey?.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord);
+                using (var subKey = key.CreateSubKey($"Profiles\\{appName}"))
+                {
+                    subKey?.SetValue("PowerManagement", 1, RegistryValueKind.DWord);
+                    subKey?.SetValue("ThreadedOptimization", 1, RegistryValueKind.DWord);
+                }
             });
         }
         catch
@@ -379,9 +381,11 @@ public class Nvidia : SystemInfo
 
     private static void ModifyNvidiaRegistry(Action<RegistryKey> action)
     {
-        using var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH);
-        if (key != null)
-            action(key);
+        using (var key = Registry.LocalMachine.CreateSubKey(NVIDIA_REGISTRY_PATH))
+        {
+            if (key != null)
+                action(key);
+        }
     }
 
     public void RevertOptimizations()
