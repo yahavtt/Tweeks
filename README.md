@@ -12,7 +12,7 @@ To install Mono on Ubuntu run:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y mono-devel mono-xbuild
+sudo apt-get install -y mono-complete
 ```
 
 Then you can build the solution with:
@@ -39,6 +39,13 @@ After installation you can verify it worked by running:
 
 ```bash
 dotnet --version
+```
+
+You can then build the project using either tool:
+
+```bash
+dotnet build Tweeks/Tweeks.csproj -nologo
+./msbuild Tweeks/Tweeks.csproj /nologo
 ```
 
 ## Network monitor notes
