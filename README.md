@@ -20,6 +20,7 @@ Then you can build the solution with:
 ```bash
 ./msbuild Tweeks.sln
 ```
+If `dotnet` isn't installed, running `dotnet build` will fail with a *command not found* error. In that case simply use the `./msbuild` wrapper above which automatically locates any available MSBuild implementation.
 
 If you prefer using the .NET SDK instead of Mono you can also run:
 
