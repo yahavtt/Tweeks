@@ -12,7 +12,7 @@ To install Mono on Ubuntu run:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y mono-xbuild
+sudo apt-get install -y mono-devel mono-xbuild
 ```
 
 Then you can build the solution with:

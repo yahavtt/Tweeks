@@ -738,7 +738,7 @@ namespace Tweeks
                     if (conn.State == TcpState.Established &&
                         conn.LocalEndPoint.Port > 1000 &&
                         conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork &&
-                        conn.RemoteEndPoint.Port >= 3000 && conn.RemoteEndPoint.Port <= 50000) // טווח רחב יותר כללי למשחקים
+                        conn.RemoteEndPoint.Port >= 3000 && conn.RemoteEndPoint.Port <= 65535) // allow full ephemeral range
                     {
                         var ip = conn.RemoteEndPoint.Address.ToString();
                         if (!IsPrivateIp(IPAddress.Parse(ip)))
@@ -784,9 +784,10 @@ namespace Tweeks
                             foreach (var line in lines)
                             {
                                 var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                                // UDP rows contain four tokens. PID is at index 3.
+                                if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    if (int.TryParse(parts[4], out int pid) && pid == proc.Id)
+                                    if (int.TryParse(parts[3], out int pid) && pid == proc.Id)
                                     {
                                         string remoteEndpoint = parts[2];
                                         var ipPort = remoteEndpoint.Split(':');
@@ -919,9 +920,11 @@ namespace Tweeks
                     foreach (var line in lines)
                     {
                         var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length >= 5 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+                        // Windows netstat UDP output has four columns: Proto, Local Address,
+                        // Foreign Address and PID. The PID is at index 3.
+                        if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (int.TryParse(parts[4], out int pid) && pid == processId)
+                            if (int.TryParse(parts[3], out int pid) && pid == processId)
                             {
                                 string remote = parts[2];
                                 var ipPort = remote.Split(':');
