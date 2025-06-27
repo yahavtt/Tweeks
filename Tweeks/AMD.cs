@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
+namespace Tweeks
+{
 public class AMD : SystemInfo
 {
     // Cache optimization results to avoid repeated operations
@@ -20,6 +22,12 @@ public class AMD : SystemInfo
     /// </summary>
     public void ApplyAmdOptimizations()
     {
+        if (!TweakRegistry.Register(nameof(ApplyAmdOptimizations)))
+        {
+            WriteWarning("AMD optimizations already applied in this session");
+            return;
+        }
+
         // Early exit if already optimized
         if (_optimizationsApplied)
         {
@@ -315,4 +323,5 @@ public class AMD : SystemInfo
     /// Get current optimization status
     /// </summary>
     public bool AreOptimizationsApplied() => _optimizationsApplied;
+}
 }

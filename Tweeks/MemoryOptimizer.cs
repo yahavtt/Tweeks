@@ -79,6 +79,11 @@ namespace Tweeks
 
         public void Apply()
         {
+            if (!TweakRegistry.Register(nameof(MemoryOptimizer) + ".Apply"))
+            {
+                WriteColored("[!] Memory optimizations already applied.", ConsoleColor.DarkYellow);
+                return;
+            }
             Console.WriteLine("\n[Memory Optimizations]");
             try
             {

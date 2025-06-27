@@ -82,6 +82,7 @@
     <Compile Include="StorageOptimizer.cs" />
     <Compile Include="SystemInfo.cs" />
     <Compile Include="Windows.cs" />
+    <Compile Include="TweakRegistry.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="app.config" />
