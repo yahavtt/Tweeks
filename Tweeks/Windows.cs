@@ -36,13 +36,20 @@ namespace Tweeks
                 //OptimizeServiceTimeouts();
                 //DisableVisualEffects();
                 //OptimizeFilesystemForPerformance();
+                DisableXboxScheduledTasks();
+                DisableXboxLive();
+                DisableAutomaticUpdates();
+                DisableStoreUpdates();
+
 
                 WriteColored("\n🖥️ DESKTOP OPTIMIZATION", ConsoleColor.Blue);
                 //DesktopTweeks();
                 //DisableGameBar();
                 //DisableBackgroundApps();
+                DisableCortana();
 
-    
+
+
 
                 WriteColored("\n" + new string('═', 50), ConsoleColor.DarkGreen);
                 WriteSuccess("ALL Windows OPTIMIZATIONS COMPLETED SUCCESSFULLY!");
