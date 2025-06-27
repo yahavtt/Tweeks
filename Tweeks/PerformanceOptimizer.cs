@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Threading.Tasks;
@@ -26,7 +26,6 @@ namespace Tweeks
                 WriteColored("\n🎮 GAMING PERFORMANCE BOOST", ConsoleColor.Magenta);
                 DisablePerformanceTweaks();
                 ApplyGameTweeks();
-                EnableGameMode();
                 
 
                 WriteColored("\n⚡ SYSTEM PERFORMANCE TWEAKS", ConsoleColor.Yellow);
@@ -34,19 +33,12 @@ namespace Tweeks
                 ApplyProcessPriorityTweeks();
                 ApplySystemResponsivenessTweeks();
                 ApplyStartupTweeks();
-                DisableSearchIndexing();
-                DisableTransparencyEffects();
                 OptimizeGraphicsDrivers();
                 ApplyPowerOptimizations();
                 DisablePrefetcher();
                 OptimizeServiceTimeouts();
-                DisableVisualEffects();
                 OptimizeFilesystemForPerformance();
 
-                WriteColored("\n🖥️ DESKTOP OPTIMIZATION", ConsoleColor.Blue);
-                DesktopTweeks();
-                DisableGameBar();
-                DisableBackgroundApps();
 
                 //WriteColored("\n📱 APPLICATION LAUNCHER", ConsoleColor.Green);
                 //WriteColored(">>> Trying to launch Discord...", ConsoleColor.DarkGray);
@@ -259,34 +251,6 @@ namespace Tweeks
             }
             catch { WriteWarning("Filesystem optimization skipped"); }
         }
-        private void DisableSearchIndexing()
-        {
-            WriteSimpleProgress("Windows Search disable");
-            try
-            {
-                using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows Search"))
-                    key?.SetValue("SetupCompletedSuccessfully", 0, RegistryValueKind.DWord);
-                using (var key = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Policies\Microsoft\Windows\Windows Search"))
-                    key?.SetValue("DisableIndexing", 1, RegistryValueKind.DWord);
-                WriteColored("    √ Search indexing disabled", ConsoleColor.Green);
-
-                StopService("WSearch");
-            }
-            catch { WriteWarning("Search indexing partially disabled"); }
-        }
-        private void DisableTransparencyEffects()
-        {
-            WriteSimpleProgress("Transparency disable");
-            try
-            {
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", true))
-                {
-                    key?.SetValue("EnableTransparency", 0, RegistryValueKind.DWord);
-                    WriteColored("    √ Visual transparency disabled", ConsoleColor.Green);
-                }
-            }
-            catch { WriteWarning("Transparency setting failed"); }
-        }
         private void OptimizeGraphicsDrivers()
         {
             WriteSimpleProgress("Graphics optimization");
@@ -344,116 +308,6 @@ namespace Tweeks
                 }
             }
             catch { WriteWarning("Service timeout setting failed"); }
-        }
-        private void DisableVisualEffects()
-        {
-            WriteSimpleProgress("Visual effects disable");
-            try
-            {
-                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects"))
-                    key?.SetValue("VisualFXSetting", 2, RegistryValueKind.DWord);
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics", true))
-                    key?.SetValue("MinAnimate", "0", RegistryValueKind.String);
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", true))
-                {
-                    key?.SetValue("TaskbarAnimations", 0, RegistryValueKind.DWord);
-                    key?.SetValue("ListviewShadow", 0, RegistryValueKind.DWord);
-                    key?.SetValue("ListviewAlphaSelect", 0, RegistryValueKind.DWord);
-                }
-                WriteColored("    √ Visual effects disabled", ConsoleColor.Green);
-            }
-            catch { WriteWarning("Visual effects partial disable"); }
-        }
-        private void EnableGameMode()
-        {
-            WriteSimpleProgress("Game Mode enable");
-            try
-            {
-                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
-                {
-                    key.SetValue("AutoGameModeEnabled", 1, RegistryValueKind.DWord);
-                    WriteColored("    √ Windows Game Mode enabled", ConsoleColor.Green);
-                }
-            }
-            catch { WriteWarning("Game Mode activation failed"); }
-        }
-        private void DisableBackgroundApps()
-        {
-            WriteSimpleProgress("Background apps disable");
-            try
-            {
-                using (var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", true))
-                    key?.SetValue("GlobalUserDisabled", 1, RegistryValueKind.DWord);
-                using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", true))
-                    key?.SetValue("LetAppsRunInBackground", 2, RegistryValueKind.DWord);
-                WriteColored("    √ Background apps disabled", ConsoleColor.Green);
-            }
-            catch { WriteWarning("Background apps partial disable"); }
-        }
-        internal void DisableGameBar()
-        {
-            WriteSimpleProgress("Disabling Game Bar");
-            try
-            {
-                // ניסיון לסגור את התהליך "GameBar"
-                KillProcess("GameBar");
-                WriteColored("    √ Game Bar process terminated", ConsoleColor.Green);
-            }
-            catch
-            {
-                WriteWarning("Failed to terminate Game Bar process");
-            }
-            try
-            {
-                // עדכון ערכי Registry תחת CurrentUser
-                using (var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR", writable: true))
-                {
-                    key?.SetValue("AppCaptureEnabled", 0, RegistryValueKind.DWord);
-                    key?.SetValue("AudioCaptureEnabled", 0, RegistryValueKind.DWord);
-                    key?.SetValue("CursorCaptureEnabled", 0, RegistryValueKind.DWord);
-                    key?.SetValue("GameDVR_Enabled", 0, RegistryValueKind.DWord);
-                }
-                using (var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\GameBar", writable: true))
-                {
-                    key?.SetValue("UseNexusForGameBarEnabled", 0, RegistryValueKind.DWord);
-                    key?.SetValue("ShowStartupPanel", 0, RegistryValueKind.DWord);
-                }
-
-                // עדכון ערך Registry תחת System
-                using (var key = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore", writable: true))
-                {
-                    key?.SetValue("GameDVR_Enabled", 0, RegistryValueKind.DWord);
-                }
-
-                // עדכון ערך Registry תחת LocalMachine - צריך להריץ עם הרשאות מנהל
-                using (var key = Registry.LocalMachine.OpenSubKey(@"Software\Policies\Microsoft\Windows\GameDVR", writable: true))
-                {
-                    key?.SetValue("AllowGameDVR", 0, RegistryValueKind.DWord);
-                }
-                WriteColored("    √ Registry keys updated successfully", ConsoleColor.Green);
-            }
-            catch
-            {
-                WriteWarning("Partial or full failure updating Registry keys");
-            }
-        }
-        public void DesktopTweeks()
-        {
-            WriteSimpleProgress("Desktop tweaks");
-            try
-            {
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
-                {
-                    key?.SetValue("VisualFXSetting", 2, RegistryValueKind.DWord);
-                    key?.SetValue("DragFullWindows", 0, RegistryValueKind.DWord);
-                    key?.SetValue("MenuAnim", 0, RegistryValueKind.DWord);
-                    key?.SetValue("ListBoxSmoothScrolling", 0, RegistryValueKind.DWord);
-                    key?.SetValue("MenuShowDelay", 0, RegistryValueKind.DWord);
-                    key?.SetValue("WaitToKillAppTimeout", 2000, RegistryValueKind.DWord);
-                    WriteColored("    √ Desktop tweaks applied", ConsoleColor.Green);
-                }
-            }
-            catch { WriteWarning("Desktop tweaks partial"); }
         }
         private void ApplySystemResponsivenessTweeks()
         {
