@@ -1005,16 +1005,29 @@ namespace Tweeks
         {
             var tcpCommands = new[]
             {
-                "interface tcp set global autotuninglevel=disabled",
-                "interface tcp set global ecncapability=disabled",
+                "interface tcp set global autotuninglevel=highlyrestricted",
+                "interface tcp set global ecncapability=enabled",
                 "interface tcp set global rss=enabled",
-                "interface tcp set global timestamps=disabled",
+                "interface tcp set global timestamps=enabled",
                 "interface tcp set global initialRto=1000",
                 "interface tcp set global rsc=disabled",
                 "interface tcp set global nonsackrttresiliency=disabled"
             };
             var options = new ParallelOptions { MaxDegreeOfParallelism = 4 };
             Parallel.ForEach(tcpCommands, options, cmd => ExecuteCommand("netsh", cmd));
+        }
+
+        private void RestoreTcpDefaults()
+        {
+            // Restore standard Windows defaults for throughput safety
+            ExecuteCommand("netsh", "interface tcp set global autotuninglevel=normal");
+            ExecuteCommand("netsh", "interface tcp set global ecncapability=enabled");
+            ExecuteCommand("netsh", "interface tcp set global timestamps=enabled");
+            ExecuteCommand("netsh", "interface tcp set global initialrto=3000");
+            ExecuteCommand("netsh", "interface tcp set global rsc=enabled");
+            ExecuteCommand("netsh", "interface tcp set global nonsackrttresiliency=enabled");
+
+            Console.WriteLine("[~] Restored default TCP global settings.");
         }
         private void OptimizeQoSAdvanced()
         {
@@ -1270,7 +1283,11 @@ namespace Tweeks
             catch { }
         }
 
-        public void StopAutoOptimize() => _cts?.Cancel();
+        public void StopAutoOptimize()
+        {
+            _cts?.Cancel();
+            RestoreTcpDefaults();
+        }
         private bool ExecuteCommand(string fileName, string arguments)
         {
             try
