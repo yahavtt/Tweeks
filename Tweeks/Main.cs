@@ -15,7 +15,6 @@ namespace Tweeks
         private static readonly Lazy<NetworkOptimizer> _network = new Lazy<NetworkOptimizer>(() => new NetworkOptimizer());
         private static readonly Lazy<StorageOptimizer> _storage = new Lazy<StorageOptimizer>(() => new StorageOptimizer());
         private static readonly Lazy<CleanTempFiles> _cleaner = new Lazy<CleanTempFiles>(() => new CleanTempFiles());
-        private static readonly Lazy<MouseKeyboardOptimizer> MouseKeyboard = new Lazy<MouseKeyboardOptimizer>(() => new MouseKeyboardOptimizer());
 
         public void Start()
         {
