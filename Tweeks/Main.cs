@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Tweeks;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +10,7 @@ namespace Tweeks
         private static readonly Lazy<Nvidia> _nvidia = new Lazy<Nvidia>(() => new Nvidia());
         private static readonly Lazy<AMD> _amd = new Lazy<AMD>(() => new AMD());
         private static readonly Lazy<PerformanceOptimizer> _performance = new Lazy<PerformanceOptimizer>(() => new PerformanceOptimizer());
+        private static readonly Lazy<Windows> _windows = new Lazy<Windows>(() => new Windows());
         private static readonly Lazy<MemoryOptimizer> _memory = new Lazy<MemoryOptimizer>(() => new MemoryOptimizer());
         private static readonly Lazy<NetworkOptimizer> _network = new Lazy<NetworkOptimizer>(() => new NetworkOptimizer());
         private static readonly Lazy<StorageOptimizer> _storage = new Lazy<StorageOptimizer>(() => new StorageOptimizer());
@@ -74,6 +75,7 @@ namespace Tweeks
             {
                 ApplyGraphicsOptimizations();
                 _performance.Value.Apply();
+                _windows.Value.Apply();
                 _memory.Value.Apply();
                 _network.Value.Apply().GetAwaiter().GetResult();
                 _storage.Value.Apply();
