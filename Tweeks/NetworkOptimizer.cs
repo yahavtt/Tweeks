@@ -572,47 +572,56 @@ namespace Tweeks
 
 
         // ===== Resolve host names with caching =====
-        private async Task<IPAddress> ResolveHostAsync(string server)
+        private Task<IPAddress> ResolveHostAsync(string server)
         {
             if (IPAddress.TryParse(server, out var ip))
-                return ip;
+                return Task.FromResult(ip);
 
             string cacheKey = $"dns_{server}";
             if (Cache.Get(cacheKey) is IPAddress cached)
-                return cached;
+                return Task.FromResult(cached);
 
-            try
+            return Task.Run(() =>
             {
-                var addresses = await Dns.GetHostAddressesAsync(server);
-                var address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-                if (address != null)
-                    Cache.Set(cacheKey, address, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
-                return address;
-            }
-            catch { return null; }
+                try
+                {
+                    var addresses = Dns.GetHostAddresses(server);
+                    var address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                    if (address != null)
+                        Cache.Set(cacheKey, address, DateTimeOffset.UtcNow.AddMinutes(CacheExpirationMinutes));
+                    return address;
+                }
+                catch
+                {
+                    return null;
+                }
+            });
         }
 
         // ===== Improved async ping with timeout =====
-        private async Task<long> SendPingAsync(string server, int timeoutMs = 500)
+        private Task<long> SendPingAsync(string server, int timeoutMs = 500)
         {
-            try
+            return Task.Run(async () =>
             {
-                var ip = await ResolveHostAsync(server);
-                if (ip == null) return -1;
-                using (var ping = new Ping())
+                try
                 {
-                    var reply = await ping.SendPingAsync(ip, timeoutMs);
-                    return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                    var ip = await ResolveHostAsync(server);
+                    if (ip == null) return -1;
+                    using (var ping = new Ping())
+                    {
+                        var reply = ping.Send(ip, timeoutMs);
+                        return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
+                    }
                 }
-            }
-            catch (PingException)
-            {
-                return -1;
-            }
-            catch (SocketException)
-            {
-                return -1;
-            }
+                catch (PingException)
+                {
+                    return -1;
+                }
+                catch (SocketException)
+                {
+                    return -1;
+                }
+            });
         }
 
         // ===== Calculate packet loss percentage =====
