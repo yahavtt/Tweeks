@@ -88,7 +88,6 @@ namespace Tweeks
             try
             {
                 double totalRamMB = GetTotalRamMB();
-                int cpuCores = GetCpuCores();
 
                 using (var memKey = Registry.LocalMachine.OpenSubKey(
                     @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", true))

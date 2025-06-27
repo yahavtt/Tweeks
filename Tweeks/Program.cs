@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using AuthLib;
 using Tweeks;
+using static SystemInfo;
 using System.IO;
 using System.Text;
 using System.Diagnostics;
@@ -122,13 +123,6 @@ namespace KeyAuth
             }
         }
 
-        private static void WriteColored(string text, ConsoleColor color)
-        {
-            var original = Console.ForegroundColor;
-            Console.ForegroundColor = color;
-            Console.WriteLine(text);
-            Console.ForegroundColor = original;
-        }
 
         private static bool SaveLicenseKey(string licenseKey)
         {

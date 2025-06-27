@@ -301,7 +301,6 @@ public class Nvidia : SystemInfo
     {
         try
         {
-            string profilePath = $@"{NVIDIA_REGISTRY_PATH}\Profiles\{appName}";
             ModifyNvidiaRegistry(key =>
             {
                 using (var subKey = key.CreateSubKey($"Profiles\\{appName}"))

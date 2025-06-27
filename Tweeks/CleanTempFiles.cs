@@ -5,10 +5,11 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using static SystemInfo;
 
 namespace Tweeks
 {
-    class CleanTempFiles
+    class CleanTempFiles : SystemInfo
     {
         // Windows API for Recycle Bin
         [DllImport("Shell32.dll", CharSet = CharSet.Unicode)]
@@ -29,8 +30,6 @@ namespace Tweeks
         private int deletedDirs = 0;
 
         // System Folders
-        private readonly string System32Folder = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        private readonly string TempFolder = Path.GetTempPath();
         private readonly string ProfileAppDataRoaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         private readonly string ProgramData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         private readonly string ProfileAppDataLocal = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -615,14 +614,6 @@ namespace Tweeks
             WriteColored($"Skipped/locked items: {skippedFiles:N0}", ConsoleColor.Yellow);
             WriteColored($"Total space freed: {FormatSize(totalFreedBytes)}", ConsoleColor.Cyan);
             Console.WriteLine(new string('=', 50));
-        }
-
-        private void WriteColored(string message, ConsoleColor color)
-        {
-            var previousColor = Console.ForegroundColor;
-            Console.ForegroundColor = color;
-            Console.WriteLine(message);
-            Console.ForegroundColor = previousColor;
         }
 
         private string FormatSize(long bytes)

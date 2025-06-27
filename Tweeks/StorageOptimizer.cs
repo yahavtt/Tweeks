@@ -2,13 +2,14 @@ using System;
 using Microsoft.Win32;
 using System.IO;
 using System.Security.Principal;
+using static SystemInfo;
 
 namespace Tweeks
 {
     /// <summary>
     /// Storage optimizations – including SSD
     /// </summary>
-    public class StorageOptimizer
+    public class StorageOptimizer : SystemInfo
     {
         public void Apply()
         {
@@ -82,12 +83,5 @@ namespace Tweeks
             }
         }
 
-        private void WriteColored(string message, ConsoleColor color)
-        {
-            var previousColor = Console.ForegroundColor;
-            Console.ForegroundColor = color;
-            Console.WriteLine(message);
-            Console.ForegroundColor = previousColor;
-        }
     }
 }
