@@ -77,7 +77,7 @@ namespace Tweeks
             new AppInfo
             {
                 Name = "Fortnite",
-                ProcessNames = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher" },
+                ProcessNames = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher", "FortniteClient-Win64-Shipping_EAC", "FortniteClient-Win64-Shipping_BE" },
                 Servers = new[]
                 {
                     "35.198.17.196", // Europe
@@ -757,7 +757,7 @@ namespace Tweeks
                     return null;
 
                 var lines = File.ReadLines(logPath).Reverse().Take(500);
-                var ipRegex = new Regex(@"Connecting to server ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)");
+                var ipRegex = new Regex(@"Connecting to.*?(\d+\.\d+\.\d+\.\d+)");
                 foreach (var line in lines)
                 {
                     var match = ipRegex.Match(line);
