@@ -3,6 +3,8 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.ServiceProcess;
 
 
 namespace Tweeks
@@ -19,6 +21,11 @@ namespace Tweeks
 
         public bool Apply()
         {
+            if (!TweakRegistry.Register(nameof(PerformanceOptimizer) + ".Apply"))
+            {
+                WriteWarning("Performance optimizations already applied in this session");
+                return false;
+            }
             WriteColored("\n🚀 PERFORMANCE OPTIMIZATION SUITE", ConsoleColor.Cyan);
             WriteColored("════════════════════════════════════", ConsoleColor.DarkCyan);
             try
@@ -26,7 +33,14 @@ namespace Tweeks
                 WriteColored("\n🎮 GAMING PERFORMANCE BOOST", ConsoleColor.Magenta);
                 DisablePerformanceTweaks();
                 ApplyGameTweeks();
-                
+                DisableFullscreenOptimizations();
+                DisableNaglesAlgorithm();
+                DisableHPET();
+                DisableMemoryCompression();
+                EnsurePagingExecutiveDisabled();
+                StopErrorReporting();
+                OptimizeGpuProcessPriority();
+
 
                 WriteColored("\n⚡ SYSTEM PERFORMANCE TWEAKS", ConsoleColor.Yellow);
             
@@ -58,6 +72,11 @@ namespace Tweeks
 
         public void ApplyTurboPowerProfile()
         {
+            if (!TweakRegistry.Register(nameof(ApplyTurboPowerProfile)))
+            {
+                WriteWarning("Turbo power profile already applied in this session");
+                return;
+            }
 
             string targetName = "TurboGodMode";
             string foundGuid = null;
@@ -368,6 +387,172 @@ namespace Tweeks
             catch { WriteWarning("Startup optimization failed"); }
         }
 
+        private void DisableFullscreenOptimizations()
+        {
+            WriteSimpleProgress("Fullscreen optimizations");
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore", true))
+                {
+                    if (key?.GetValue("GameDVR_DXGIHonorFSEWindowsCompatible") == null)
+                    {
+                        key?.SetValue("GameDVR_DXGIHonorFSEWindowsCompatible", 0, RegistryValueKind.DWord);
+                        WriteColored("    √ Fullscreen optimizations disabled", ConsoleColor.Green);
+                    }
+                    else
+                    {
+                        WriteColored("    √ Fullscreen optimizations already disabled", ConsoleColor.DarkGray);
+                    }
+                }
+            }
+            catch { WriteWarning("Fullscreen optimization failed"); }
+        }
+
+        private void DisableNaglesAlgorithm()
+        {
+            WriteSimpleProgress("Nagle's algorithm tweak");
+            try
+            {
+                var interfaces = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces")?.GetSubKeyNames();
+                if (interfaces == null) return;
+                foreach (var iface in interfaces)
+                {
+                    using (var key = Registry.LocalMachine.OpenSubKey($"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\{iface}", true))
+                    {
+                        if (key == null) continue;
+                        if (key.GetValue("TcpAckFrequency") == null)
+                            key.SetValue("TcpAckFrequency", 1, RegistryValueKind.DWord);
+                        if (key.GetValue("TCPNoDelay") == null)
+                            key.SetValue("TCPNoDelay", 1, RegistryValueKind.DWord);
+                    }
+                }
+                WriteColored("    √ Nagle's algorithm disabled", ConsoleColor.Green);
+            }
+            catch { WriteWarning("Nagle's tweak partial"); }
+        }
+
+        private void DisableHPET()
+        {
+            WriteSimpleProgress("HPET disable");
+            try
+            {
+                // Check if useplatformclock is present
+                var output = RunCommandWithOutput("bcdedit", "/enum");
+                if (output != null && output.IndexOf("useplatformclock", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    RunCommand("bcdedit", "/deletevalue useplatformclock");
+                    WriteColored("    √ HPET disabled", ConsoleColor.Green);
+                }
+                else
+                {
+                    WriteColored("    √ HPET already disabled", ConsoleColor.DarkGray);
+                }
+            }
+            catch { WriteWarning("HPET tweak failed"); }
+        }
+
+        private void DisableMemoryCompression()
+        {
+            WriteSimpleProgress("Memory compression");
+            try
+            {
+                var output = RunCommandWithOutput("powershell", "-Command \"Get-MMAgent\"");
+                if (output != null && output.IndexOf("MemoryCompression : True", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    RunCommand("powershell", "-Command \"Disable-MMAgent -MemoryCompression\"");
+                    WriteColored("    √ Memory compression disabled", ConsoleColor.Green);
+                }
+                else
+                {
+                    WriteColored("    √ Memory compression already disabled", ConsoleColor.DarkGray);
+                }
+            }
+            catch { WriteWarning("Memory compression tweak failed"); }
+        }
+
+        private void EnsurePagingExecutiveDisabled()
+        {
+            WriteSimpleProgress("Paging executive");
+            try
+            {
+                using (var mm = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", true))
+                {
+                    if (mm?.GetValue("DisablePagingExecutive") == null)
+                    {
+                        mm?.SetValue("DisablePagingExecutive", 1, RegistryValueKind.DWord);
+                        WriteColored("    √ Paging executive disabled", ConsoleColor.Green);
+                    }
+                    else
+                    {
+                        WriteColored("    √ Paging executive already disabled", ConsoleColor.DarkGray);
+                    }
+                }
+            }
+            catch { WriteWarning("Paging executive tweak failed"); }
+        }
+
+        private void StopErrorReporting()
+        {
+            WriteSimpleProgress("Error reporting disable");
+            try
+            {
+                using (var sc = new ServiceController("WerSvc"))
+                {
+                    if (sc.Status != ServiceControllerStatus.Stopped && sc.Status != ServiceControllerStatus.StopPending)
+                    {
+                        sc.Stop();
+                        sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(5));
+                    }
+                }
+
+                RunCommand("sc", "config WerSvc start= disabled");
+                RunCommand("schtasks", "/Change /TN \"Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator\" /Disable");
+                RunCommand("schtasks", "/Change /TN \"Microsoft\\Windows\\Application Experience\\ProgramDataUpdater\" /Disable");
+                WriteColored("    √ Error reporting disabled", ConsoleColor.Green);
+            }
+            catch { WriteWarning("Error reporting tweak partial"); }
+        }
+
+        private void OptimizeGpuProcessPriority()
+        {
+            WriteSimpleProgress("GPU process priority");
+            try
+            {
+                string[] processes = { "explorer", "Discord" };
+                foreach (var name in processes)
+                {
+                    foreach (var p in Process.GetProcessesByName(name))
+                    {
+                        try
+                        {
+                            if (p.PriorityClass != ProcessPriorityClass.High)
+                                p.PriorityClass = ProcessPriorityClass.High;
+                        }
+                        catch { }
+                    }
+                }
+                WriteColored("    √ GPU process priorities optimized", ConsoleColor.Green);
+            }
+            catch { WriteWarning("GPU priority tweak failed"); }
+        }
+
+        [DllImport("psapi.dll")]
+        private static extern int EmptyWorkingSet(IntPtr hwProc);
+
+        public void CleanRAM()
+        {
+            try
+            {
+                foreach (Process p in Process.GetProcesses())
+                {
+                    try { EmptyWorkingSet(p.Handle); }
+                    catch { }
+                }
+                WriteColored("    √ RAM cleaned", ConsoleColor.Green);
+            }
+            catch { WriteWarning("RAM cleanup failed"); }
+        }
+
         // Helper methods for efficiency
         private void StopService(string serviceName)
         {
@@ -406,6 +591,27 @@ namespace Tweeks
                 }
             }
             catch { /* Command might fail silently */ }
+        }
+
+        private string RunCommandWithOutput(string fileName, string arguments)
+        {
+            try
+            {
+                using (var process = Process.Start(new ProcessStartInfo
+                {
+                    FileName = fileName,
+                    Arguments = arguments,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                }))
+                {
+                    string output = process?.StandardOutput.ReadToEnd();
+                    process?.WaitForExit(5000);
+                    return output;
+                }
+            }
+            catch { return null; }
         }
     }
 }

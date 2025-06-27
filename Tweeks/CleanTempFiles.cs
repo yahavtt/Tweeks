@@ -197,6 +197,11 @@ namespace Tweeks
         // Main Apply method - Enhanced with proper browser closure
         public void Apply()
         {
+            if (!TweakRegistry.Register(nameof(CleanTempFiles) + ".Apply"))
+            {
+                WriteColored("[*] Cleanup already performed in this session.", ConsoleColor.DarkYellow);
+                return;
+            }
             Console.WriteLine("\n[!] Starting comprehensive system cleanup...\n");
 
             // Reset counters

@@ -12,6 +12,11 @@ namespace Tweeks
     {
         public void Apply()
         {
+            if (!TweakRegistry.Register(nameof(StorageOptimizer) + ".Apply"))
+            {
+                WriteColored("[!] Storage optimizations already applied.", ConsoleColor.DarkYellow);
+                return;
+            }
             Console.WriteLine("\n[Storage Optimizations]");
             try
             {

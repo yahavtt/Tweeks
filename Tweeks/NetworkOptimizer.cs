@@ -221,6 +221,11 @@ namespace Tweeks
         private static readonly string[] FallbackServers = { "8.8.8.8", "1.1.1.1" };
         public async Task Apply()
         {
+            if (!TweakRegistry.Register(nameof(NetworkOptimizer) + ".Apply"))
+            {
+                Console.WriteLine("[!] Network optimization already applied.");
+                return;
+            }
             if (!await _optimizationSemaphore.WaitAsync(5000))
             {
                 Console.WriteLine("[!] Optimization already in progress...");

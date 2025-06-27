@@ -22,6 +22,10 @@ namespace Tweeks
 
         public void Apply()
         {
+            if (!TweakRegistry.Register(nameof(MouseKeyboardOptimizer) + ".Apply")) {
+                WriteColored("[!] Mouse/Keyboard tweaks already applied.", ConsoleColor.DarkYellow);
+                return;
+            }
             WriteColored("╔══════════════════════════════════════════════════════════════╗", ConsoleColor.Cyan);
             WriteColored("║          MouseKeyboard PERFORMANCE OPTIMIZER                ║", ConsoleColor.Cyan);
             WriteColored("╚══════════════════════════════════════════════════════════════╝", ConsoleColor.Cyan);

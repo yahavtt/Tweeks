@@ -11,6 +11,11 @@ namespace Tweeks
 
         public bool Apply()
         {
+            if (!TweakRegistry.Register(nameof(Windows) + ".Apply"))
+            {
+                WriteWarning("Windows optimizations already applied in this session");
+                return false;
+            }
             WriteColored("\n🚀 Windows OPTIMIZATION", ConsoleColor.Cyan);
             WriteColored("════════════════════════════════════", ConsoleColor.DarkCyan);
 

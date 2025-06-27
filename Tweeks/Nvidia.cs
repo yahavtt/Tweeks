@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Threading;
 
+namespace Tweeks
+{
 public class Nvidia : SystemInfo
 {
     private const string NVIDIA_REGISTRY_PATH = @"SOFTWARE\NVIDIA Corporation\Global\NvControlPanel\Settings";
@@ -11,6 +13,11 @@ public class Nvidia : SystemInfo
 
     public void ApplyNvidiaOptimizations()
     {
+        if (!TweakRegistry.Register(nameof(Nvidia) + ".Apply"))
+        {
+            WriteColored("NVIDIA optimizations already applied in this session", ConsoleColor.DarkYellow);
+            return;
+        }
         if (!IsNvidiaSupported())
         {
             WriteColored("NVIDIA optimizations not available - incompatible hardware", ConsoleColor.Red);
@@ -459,4 +466,5 @@ public class Nvidia : SystemInfo
     }
 
 
+}
 }
