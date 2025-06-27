@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
+using System.IO;
 
 
 namespace Tweeks
@@ -33,6 +34,15 @@ namespace Tweeks
                 WriteColored("\n🎮 GAMING PERFORMANCE BOOST", ConsoleColor.Magenta);
                 DisablePerformanceTweaks();
                 ApplyGameTweeks();
+
+                if (IsFortniteInstalled())
+                    OptimizeForFortnite();
+
+                if (IsCS2Installed())
+                    OptimizeForCS2();
+
+                if (IsRobloxInstalled())
+                    OptimizeForRoblox();
                 DisableFullscreenOptimizations();
                 DisableNaglesAlgorithm();
                 DisableHPET();
@@ -612,6 +622,106 @@ namespace Tweeks
                 }
             }
             catch { return null; }
+        }
+
+        // ======== Game Detection ========
+        private bool IsFortniteInstalled()
+        {
+            const string path = @"C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.exe";
+            return File.Exists(path);
+        }
+
+        private bool IsCS2Installed()
+        {
+            const string path = @"C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\cs2.exe";
+            return File.Exists(path);
+        }
+
+        private bool IsRobloxInstalled()
+        {
+            try
+            {
+                string baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox", "Versions");
+                if (!Directory.Exists(baseDir)) return false;
+                foreach (var dir in Directory.GetDirectories(baseDir))
+                {
+                    var exe = Path.Combine(dir, "RobloxPlayerBeta.exe");
+                    if (File.Exists(exe)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        // ======== Game Specific Optimizations ========
+        private void OptimizeForFortnite()
+        {
+            if (!TweakRegistry.Register("OptimizeForFortnite"))
+                return;
+            WriteColored("Fortnite detected – applying Fortnite-specific optimizations", ConsoleColor.Cyan);
+            try
+            {
+                // Disable fullscreen optimizations for Fortnite
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"))
+                {
+                    key?.SetValue(@"C:\\Program Files\\Epic Games\\Fortnite\\FortniteGame\\Binaries\\Win64\\FortniteClient-Win64-Shipping.exe", "~ DISABLEDXMAXIMIZEDWINDOWEDMODE", RegistryValueKind.String);
+                }
+
+                // Optimize GPU scheduling
+                Registry.SetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, RegistryValueKind.DWord);
+
+                // Kill Discord overlay if running
+                KillProcess("DiscordOverlay");
+
+                WriteColored("Fortnite optimizations applied", ConsoleColor.Green);
+            }
+            catch { WriteWarning("Fortnite optimization failed"); }
+        }
+
+        private void OptimizeForCS2()
+        {
+            if (!TweakRegistry.Register("OptimizeForCS2"))
+                return;
+            WriteColored("CS2 detected – applying CS2-specific optimizations", ConsoleColor.Cyan);
+            try
+            {
+                // Boost CS2 process priority when running
+                foreach (var p in Process.GetProcessesByName("cs2"))
+                {
+                    try { p.PriorityClass = ProcessPriorityClass.High; } catch { }
+                }
+
+                // Disable HPET to reduce input lag
+                RunCommand("bcdedit", "/deletevalue useplatformclock");
+
+                WriteColored("CS2 optimizations applied", ConsoleColor.Green);
+            }
+            catch { WriteWarning("CS2 optimization failed"); }
+        }
+
+        private void OptimizeForRoblox()
+        {
+            if (!TweakRegistry.Register("OptimizeForRoblox"))
+                return;
+            WriteColored("Roblox detected – applying Roblox-specific optimizations", ConsoleColor.Cyan);
+            try
+            {
+                // TCP tweaks for Roblox networking
+                using (var key = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters"))
+                {
+                    key?.SetValue("TcpTimedWaitDelay", 30, RegistryValueKind.DWord);
+                    key?.SetValue("TcpNoDelay", 1, RegistryValueKind.DWord);
+                }
+
+                // Set Roblox processes to above normal priority
+                foreach (var p in Process.GetProcessesByName("RobloxPlayerBeta"))
+                {
+                    try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+                }
+
+                WriteColored("Roblox optimizations applied", ConsoleColor.Green);
+            }
+            catch { WriteWarning("Roblox optimization failed"); }
         }
     }
 }

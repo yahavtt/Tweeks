@@ -35,6 +35,14 @@ install it with:
 sudo apt-get install -y dotnet-sdk-8.0
 ```
 
+Because this project targets the classic .NET Framework, the reference
+assemblies provided by `mono-devel` are also required when building with the
+`dotnet` CLI. Install them with:
+
+```bash
+sudo apt-get install -y mono-devel
+```
+
 After installation you can verify it worked by running:
 
 ```bash
