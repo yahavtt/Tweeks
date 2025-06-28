@@ -754,10 +754,17 @@ namespace Tweeks
                     _consecutiveTimeouts[app] = 0;
                     _lastRetryDisplayed[app] = 0;
                     var jitter = CalculateJitter(app);
+
                     Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bwStr,-8} | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
+
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
+                }
+            }
+        }
+
 
         private long GetAveragePing(string name)
         {
