@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Collections.Generic;
 
 
 namespace Tweeks
@@ -111,102 +112,64 @@ namespace Tweeks
             }
         }
 
+
+        private bool IsPowerSchemeActive(string guid)
+        {
+            string output = RunCommandWithOutput("cmd.exe", "/c powercfg /getactivescheme");
+            return output != null && output.ToLower().Contains(guid.ToLower());
+        }
+
+
         public void ApplyTurboPowerProfile()
         {
-            if (!TweakRegistry.Register(nameof(ApplyTurboPowerProfile)))
+            string targetName = "TurboGodMode";
+            string customGuid = "11111111-2222-3333-4444-555555555555";
+            string ultimateGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
+            // אם כבר מופעל בפועל, אין צורך להפעיל שוב
+            if (IsPowerSchemeActive(customGuid))
             {
-                WriteWarning("Turbo power profile already applied in this session");
+                WriteColored("TurboGodMode profile is already active.", ConsoleColor.DarkGray);
                 return;
             }
 
-            string targetName = "TurboGodMode";
-            string foundGuid = null;
-
-            // 🔍 Step 1: Check if profile named "TurboGodMode" already exists
-            var listProfiles = new ProcessStartInfo
+            // בדיקה אם כבר קיים
+            string list = RunCommandWithOutput("cmd.exe", "/c powercfg /list");
+            if (list != null && list.Contains(customGuid))
             {
-                FileName = "cmd.exe",
-                Arguments = "/c powercfg /list",
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            using (var process = Process.Start(listProfiles))
-            {
-                string output = process.StandardOutput.ReadToEnd();
-                process.WaitForExit();
-
-                // Search for a line containing the name "TurboGodMode"
-                var lines = output.Split('\n');
-                foreach (var line in lines)
-                {
-                    if (line.Contains(targetName))
-                    {
-                        // Extract the GUID from that line
-                        int start = line.IndexOf(':');
-                        int end = line.IndexOf('(');
-                        if (start != -1 && end != -1 && end > start)
-                        {
-                            foundGuid = line.Substring(start + 1, end - start - 1).Trim();
-                            break;
-                        }
-                    }
-                }
-            }
-            if (foundGuid != null)
-            {
-                // ✔️ Found existing profile – just activate it
-                RunCommand("cmd.exe", "/c powercfg /setactive " + foundGuid);
+                RunCommand("cmd.exe", $"/c powercfg /setactive {customGuid}");
                 WriteColored("TurboGodMode profile already exists and was activated.", ConsoleColor.Green);
+                return;
             }
-            else
+
+            // יצירה מחדש (אם לא קיים)
+            RunCommand("cmd.exe", $"/c powercfg /delete {customGuid}");
+            RunCommand("cmd.exe", $"/c powercfg /duplicatescheme {ultimateGuid} {customGuid}");
+            RunCommand("cmd.exe", $"/c powercfg -changename {customGuid} \"{targetName}\"");
+
+            string[] tweaks =
             {
-                // 🆕 Create new scheme from scratch
-                string createOutput = RunCommandWithOutput("cmd.exe", $"/c powercfg /create \"{targetName}\"");
-                var match = Regex.Match(createOutput ?? string.Empty,
-                    "([A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})");
-                if (match.Success)
-                    foundGuid = match.Groups[1].Value;
+        "SUB_PROCESSOR PROCTHROTTLEMAX 100",
+        "SUB_PROCESSOR PROCTHROTTLEMIN 25",
+        "SUB_PROCESSOR COREPARKINGMAXCORES 100",
+        "SUB_PROCESSOR COREPARKINGMINCORES 100",
+        "SUB_PROCESSOR CPMINCORES 100",
+        "SUB_DISK DISKIDLE 0",
+        "SUB_SLEEP STANDBYIDLE 0",
+        "SUB_SLEEP HIBERNATEIDLE 0",
+        "SUB_SLEEP HYBRIDSLEEP 0",
+        "SUB_USB USBSELECTIVEPOWERSETTING 0",
+        "SUB_PCIEXPRESS ASPM 0",
+        "SUB_VIDEO VIDEOIDLE 0"
+    };
 
-                if (string.IsNullOrEmpty(foundGuid))
-                {
-                    WriteError("Failed to create TurboGodMode power profile.");
-                    return;
-                }
+            foreach (var tweak in tweaks)
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {customGuid} {tweak}");
 
-                // CPU tuning
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR PROCTHROTTLEMAX 100");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR PROCTHROTTLEMIN 25");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR COREPARKINGMAXCORES 100");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR COREPARKINGMINCORES 100");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR CPMINCORES 100");
-
-                // Disk
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_DISK DISKIDLE 0");
-
-                // Sleep
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP STANDBYIDLE 0");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP HIBERNATEIDLE 0");
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP HYBRIDSLEEP 0");
-
-                // USB
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_USB USBSELECTIVEPOWERSETTING 0");
-
-                // PCIe
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PCIEXPRESS ASPM 0");
-
-                // Display
-                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_VIDEO VIDEOIDLE 0");
-
-                // Activate
-                RunCommand("cmd.exe", $"/c powercfg /setactive {foundGuid}");
-
-                WriteColored("TurboGodMode profile created and activated successfully!", ConsoleColor.Green);
-            }
+            RunCommand("cmd.exe", $"/c powercfg /setactive {customGuid}");
+            WriteColored("TurboGodMode profile created from Ultimate and activated.", ConsoleColor.Green);
         }
 
-        
         private void WriteSimpleProgress(string message)
         {
             WriteColored($"[{++currentOptimization}/{totalOptimizations}] {message}...", ConsoleColor.Green);
@@ -303,6 +266,19 @@ namespace Tweeks
             {
                 WriteColored($"[-] ERROR: {ex.Message}", ConsoleColor.Red);
             }
+        }
+
+        public void DeleteTurboPowerProfile()
+        {
+            string turboGuid = "11111111-2222-3333-4444-555555555555";
+
+            // קודם לעבור לפרופיל אחר
+            RunCommand("cmd.exe", "/c powercfg /setactive SCHEME_BALANCED");
+
+            // ואז למחוק
+            RunCommand("cmd.exe", $"/c powercfg /delete {turboGuid}");
+
+            WriteColored("TurboGodMode profile deleted successfully.", ConsoleColor.Yellow);
         }
 
         private void OptimizeFilesystemForPerformance()

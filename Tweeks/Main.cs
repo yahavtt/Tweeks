@@ -192,8 +192,36 @@ namespace Tweeks
 
         private void TurboPowerProfile()
         {
-            _performance.Value.ApplyTurboPowerProfile();
-            WaitForKey();
+            while (true)
+            {
+                Console.Clear();
+                Console.WriteLine("1. ApplyTurboPowerProfile");
+                Console.WriteLine("2. DeleteTurboPowerProfile  (reset)");
+                Console.WriteLine("3. Return to Main Menu");
+                Console.Write("Select option (1-3): ");
+
+                var input = Console.ReadLine();
+                if (!int.TryParse(input, out int choice) || choice < 1 || choice > 3)
+                {
+                    base.WriteError("Invalid input. Please enter 1-3");
+                    WaitForKey();
+                    continue;
+                }
+
+                switch (choice)
+                {
+                    case 1:
+                        _performance.Value.ApplyTurboPowerProfile();
+                        WaitForKey();
+                        break;
+                    case 2:
+                        _performance.Value.DeleteTurboPowerProfile();
+                        WaitForKey();
+                        break;
+                    case 3:
+                        return;
+                }
+            }
         }
 
         private void ApplyCleanTempFiles()
