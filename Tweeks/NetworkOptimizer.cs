@@ -30,6 +30,11 @@ namespace Tweeks
         private DateTime _lastDnsCheck = DateTime.MinValue;
         private readonly TimeSpan DnsCheckInterval = TimeSpan.FromSeconds(60);
 
+        private long _lastBytesSent = 0;
+        private long _lastBytesReceived = 0;
+        private DateTime _lastBandwidthTime = DateTime.UtcNow;
+        private double _lastBandwidthKbps = 0;
+
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
 
@@ -584,7 +589,7 @@ namespace Tweeks
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
-            const int attemptsPerServer = 3;
+            const int attemptsPerServer = 5;
             var tasks = new List<Task<long>>();
 
             foreach (var server in servers)
@@ -599,7 +604,12 @@ namespace Tweeks
             if (results.Count == 0)
                 return -1;
             results.Sort();
-            return results[results.Count / 2];
+            if (results.Count > 2)
+            {
+                // drop lowest and highest to reduce impact of spikes
+                results = results.Skip(1).Take(results.Count - 2).ToList();
+            }
+            return (long)results.Average();
         }
         private void SetHighPriorityForRunningGames(HashSet<string> runningApps)
         {
@@ -673,33 +683,30 @@ namespace Tweeks
         }
 
         // ===== Improved async ping with timeout =====
-        private Task<long> SendPingAsync(string server, int timeoutMs = 500)
+        private async Task<long> SendPingAsync(string server, int timeoutMs = 500)
         {
-            return Task.Run(async () =>
+            try
             {
-                try
+                var ip = await ResolveHostAsync(server);
+                if (ip == null) return -1;
+                using (var ping = new Ping())
                 {
-                    var ip = await ResolveHostAsync(server);
-                    if (ip == null) return -1;
-                    using (var ping = new Ping())
-                    {
-                        var reply = ping.Send(ip, timeoutMs);
-                        return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
-                    }
+                    var reply = await ping.SendPingAsync(ip, timeoutMs);
+                    return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
                 }
-                catch (PingException)
-                {
-                    return -1;
-                }
-                catch (SocketException)
-                {
-                    return -1;
-                }
-            });
+            }
+            catch (PingException)
+            {
+                return -1;
+            }
+            catch (SocketException)
+            {
+                return -1;
+            }
         }
 
         // ===== Calculate packet loss percentage =====
-        private async Task<double> GetPacketLossAsync(string server, int attempts = 10)
+        private async Task<double> GetPacketLossAsync(string server, int attempts = 20)
         {
             int failed = 0;
             for (int i = 0; i < attempts; i++)
@@ -720,6 +727,7 @@ namespace Tweeks
 
         private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
+            double bw = GetTotalBandwidthKbps();
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
@@ -737,11 +745,8 @@ namespace Tweeks
                 else
                 {
                     _consecutiveTimeouts[app] = 0;
-                    var avgPing = GetAveragePing(app);
                     var jitter = CalculateJitter(app);
-                    var status = GetPingStatus(result.Item2);
-                    var trend = GetPingTrend(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avgPing,3}ms | Loss: {result.Item4,4:0}% | Jit: {jitter,4:0.#}ms | {status} {trend}");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -775,6 +780,33 @@ namespace Tweeks
                 jitter += Math.Abs(pings[i] - pings[i - 1]);
 
             return jitter / (pings.Length - 1);
+        }
+
+        private double GetTotalBandwidthKbps()
+        {
+            try
+            {
+                var interfaces = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
+                long sent = 0;
+                long received = 0;
+                foreach (var ni in interfaces)
+                {
+                    var stats = ni.GetIPv4Statistics();
+                    sent += stats.BytesSent;
+                    received += stats.BytesReceived;
+                }
+                var now = DateTime.UtcNow;
+                var diffBytes = (sent - _lastBytesSent) + (received - _lastBytesReceived);
+                var seconds = (now - _lastBandwidthTime).TotalSeconds;
+                if (seconds > 0)
+                    _lastBandwidthKbps = diffBytes / seconds / 1024.0;
+                _lastBytesSent = sent;
+                _lastBytesReceived = received;
+                _lastBandwidthTime = now;
+                return _lastBandwidthKbps;
+            }
+            catch { return _lastBandwidthKbps; }
         }
         private static string GetPingStatus(long ping)
         {
