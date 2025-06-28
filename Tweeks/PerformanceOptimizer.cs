@@ -35,14 +35,44 @@ namespace Tweeks
                 DisablePerformanceTweaks();
                 ApplyGameTweeks();
 
-                if (IsFortniteInstalled())
+                if (IsProcessRunning("FortniteClient-Win64-Shipping", "FortniteLauncher"))
                     OptimizeForFortnite();
 
-                if (IsCS2Installed())
+                if (IsProcessRunning("cs2", "csgo"))
                     OptimizeForCS2();
 
-                if (IsRobloxInstalled())
+                if (IsProcessRunning("RobloxPlayerBeta", "RobloxPlayer"))
                     OptimizeForRoblox();
+
+                if (IsProcessRunning("VALORANT-Win64-Shipping"))
+                    OptimizeGenericGame("Valorant", new[] { "VALORANT-Win64-Shipping", "RiotClientServices" });
+
+                if (IsProcessRunning("r5apex", "ApexLegends"))
+                    OptimizeGenericGame("Apex Legends", new[] { "r5apex", "ApexLegends" });
+
+                if (IsProcessRunning("Minecraft", "javaw"))
+                    OptimizeGenericGame("Minecraft", new[] { "Minecraft", "javaw" });
+
+                if (IsProcessRunning("cod", "ModernWarfare", "mw2", "mw3"))
+                    OptimizeGenericGame("Call of Duty", new[] { "cod", "ModernWarfare", "mw2", "mw3" });
+
+                if (IsProcessRunning("LeagueClient"))
+                    OptimizeGenericGame("League of Legends", new[] { "LeagueClient", "League of Legends" });
+
+                if (IsProcessRunning("RocketLeague"))
+                    OptimizeGenericGame("Rocket League", new[] { "RocketLeague" });
+
+                if (IsProcessRunning("TslGame"))
+                    OptimizeGenericGame("PUBG", new[] { "TslGame" });
+
+                if (IsProcessRunning("GTA5", "PlayGTAV"))
+                    OptimizeGenericGame("GTA V", new[] { "GTA5", "PlayGTAV" });
+
+                if (IsProcessRunning("RainbowSix", "RainbowSix_BE"))
+                    OptimizeGenericGame("Rainbow Six Siege", new[] { "RainbowSix", "RainbowSix_BE" });
+
+                if (IsProcessRunning("MarvelRivals"))
+                    OptimizeGenericGame("Marvel Rivals", new[] { "MarvelRivals" });
                 DisableFullscreenOptimizations();
                 DisableNaglesAlgorithm();
                 DisableHPET();
@@ -622,6 +652,35 @@ namespace Tweeks
                 }
             }
             catch { return null; }
+        }
+
+        // ======== Game Helpers ========
+        private bool IsProcessRunning(params string[] names)
+        {
+            return names.Any(n => Process.GetProcessesByName(n).Length > 0);
+        }
+
+        private void BoostProcesses(string[] names, ProcessPriorityClass priority = ProcessPriorityClass.High)
+        {
+            foreach (var name in names)
+            {
+                foreach (var p in Process.GetProcessesByName(name))
+                {
+                    try { p.PriorityClass = priority; } catch { }
+                }
+            }
+        }
+
+        private void OptimizeGenericGame(string displayName, string[] processNames)
+        {
+            string key = $"OptimizeFor{displayName.Replace(" ", string.Empty)}";
+            if (!TweakRegistry.Register(key))
+                return;
+
+            WriteColored($"{displayName} detected – applying game optimizations", ConsoleColor.Cyan);
+            BoostProcesses(processNames);
+            KillProcess("DiscordOverlay");
+            WriteColored($"{displayName} optimizations applied", ConsoleColor.Green);
         }
 
         // ======== Game Detection ========

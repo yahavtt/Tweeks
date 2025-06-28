@@ -176,6 +176,17 @@ namespace Tweeks
             },
             new AppInfo
             {
+                Name = "Call of Duty",
+                ProcessNames = new[] { "cod", "ModernWarfare", "mw2", "mw3" },
+                Servers = new[]
+                {
+                    "demonware.net",
+                    "cod.tracker.gg"
+                },
+                Priority = 10
+            },
+            new AppInfo
+            {
                 Name = "Warzone",
                 ProcessNames = new[] { "ModernWarfare", "cod" },
                 Servers = new[]
@@ -206,6 +217,64 @@ namespace Tweeks
                     "osu.ppy.sh",
                     "c.ppy.sh",
                     "a.ppy.sh"
+                },
+                Priority = 8
+            },
+            new AppInfo
+            {
+                Name = "League of Legends",
+                ProcessNames = new[] { "LeagueClient", "League of Legends" },
+                Servers = new[]
+                {
+                    "104.160.141.3", // EUW
+                    "104.160.131.3", // NA
+                    "104.160.136.3"  // OCE
+                },
+                Priority = 10
+            },
+            new AppInfo
+            {
+                Name = "Rocket League",
+                ProcessNames = new[] { "RocketLeague" },
+                Servers = new[]
+                {
+                    "rlserver.psyonix.com",
+                    "rl-cdn.psyonix.com",
+                    "psychat.playstation.com"
+                },
+                Priority = 9
+            },
+            new AppInfo
+            {
+                Name = "PUBG",
+                ProcessNames = new[] { "TslGame" },
+                Servers = new[]
+                {
+                    "prod-live-front.playbattlegrounds.com",
+                    "dynamodb.ap-northeast-1.amazonaws.com",
+                    "dynamodb.ap-southeast-1.amazonaws.com"
+                },
+                Priority = 9
+            },
+            new AppInfo
+            {
+                Name = "Rainbow Six Siege",
+                ProcessNames = new[] { "RainbowSix", "RainbowSix_BE" },
+                Servers = new[]
+                {
+                    "prod.cloudmatchmaking.ubisoft.com",
+                    "r6-prod.ubi.com"
+                },
+                Priority = 9
+            },
+            new AppInfo
+            {
+                Name = "Marvel Rivals",
+                ProcessNames = new[] { "MarvelRivals" },
+                Servers = new[]
+                {
+                    "game.marvelrivals.com",
+                    "cdn.marvelrivals.com"
                 },
                 Priority = 8
             },

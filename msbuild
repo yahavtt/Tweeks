@@ -7,6 +7,6 @@ elif command -v msbuild >/dev/null 2>&1; then
 elif command -v xbuild >/dev/null 2>&1; then
     exec xbuild "$@"
 else
-    echo "MSBuild not found. Install dotnet or mono-xbuild." >&2
+    echo "MSBuild not found. Install the 'dotnet-sdk-8.0' or 'mono-devel' package." >&2
     exit 1
 fi
