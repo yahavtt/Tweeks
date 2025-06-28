@@ -37,6 +37,8 @@ namespace Tweeks
 
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> _lastRetryDisplayed = new Dictionary<string, int>();
+        private const int MaxTimeoutAttempts = 3;
 
         public NetworkOptimizer()
         {
@@ -603,13 +605,7 @@ namespace Tweeks
             var results = (await Task.WhenAll(tasks)).Where(r => r > 0).ToList();
             if (results.Count == 0)
                 return -1;
-            results.Sort();
-            if (results.Count > 2)
-            {
-                // drop lowest and highest to reduce impact of spikes
-                results = results.Skip(1).Take(results.Count - 2).ToList();
-            }
-            return (long)results.Average();
+            return results.Min();
         }
         private void SetHighPriorityForRunningGames(HashSet<string> runningApps)
         {
@@ -683,7 +679,7 @@ namespace Tweeks
         }
 
         // ===== Improved async ping with timeout =====
-        private async Task<long> SendPingAsync(string server, int timeoutMs = 500)
+        private async Task<long> SendPingAsync(string server, int timeoutMs = 1000)
         {
             try
             {
@@ -706,14 +702,14 @@ namespace Tweeks
         }
 
         // ===== Calculate packet loss percentage =====
-        private async Task<double> GetPacketLossAsync(string server, int attempts = 20)
+        private async Task<double> GetPacketLossAsync(string server, int attempts = 10)
         {
             int failed = 0;
             for (int i = 0; i < attempts; i++)
             {
-                if (await SendPingAsync(server) == -1)
+                if (await SendPingAsync(server, 1000) == -1)
                     failed++;
-                await Task.Delay(50);
+                await Task.Delay(100);
             }
             return (failed / (double)attempts) * 100;
         }
@@ -728,6 +724,7 @@ namespace Tweeks
         private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
             double bw = GetTotalBandwidthKbps();
+            string bwStr = bw >= 1000 ? $"{bw / 1000:0.#} Mbps" : $"{bw:0.#} Kbps";
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
@@ -737,16 +734,27 @@ namespace Tweeks
                     if (!_consecutiveTimeouts.ContainsKey(app))
                         _consecutiveTimeouts[app] = 0;
                     _consecutiveTimeouts[app]++;
-                    if (_consecutiveTimeouts[app] < 3)
-                        Console.WriteLine($"[-] {app,-12}: Retrying...");
-                    else
-                        Console.WriteLine($"[X] {app,-12}: Timeout");
+                    int attempt = _consecutiveTimeouts[app];
+                    if (!_lastRetryDisplayed.TryGetValue(app, out var last) || last != attempt)
+                    {
+                        if (attempt < MaxTimeoutAttempts)
+                            Console.WriteLine($"⟳ {app,-12}: Retrying ({attempt}/{MaxTimeoutAttempts})...");
+                        else
+                            Console.WriteLine($"❌ {app,-12}: Connection timed out");
+                        _lastRetryDisplayed[app] = attempt;
+                    }
+                    if (attempt >= MaxTimeoutAttempts)
+                    {
+                        _consecutiveTimeouts[app] = 0;
+                        _lastRetryDisplayed[app] = 0;
+                    }
                 }
                 else
                 {
                     _consecutiveTimeouts[app] = 0;
+                    _lastRetryDisplayed[app] = 0;
                     var jitter = CalculateJitter(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bwStr,-8} | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -800,7 +808,10 @@ namespace Tweeks
                 var diffBytes = (sent - _lastBytesSent) + (received - _lastBytesReceived);
                 var seconds = (now - _lastBandwidthTime).TotalSeconds;
                 if (seconds > 0)
-                    _lastBandwidthKbps = diffBytes / seconds / 1024.0;
+                {
+                    // convert to kilobits per second for more accurate units
+                    _lastBandwidthKbps = diffBytes * 8 / 1000.0 / seconds;
+                }
                 _lastBytesSent = sent;
                 _lastBytesReceived = received;
                 _lastBandwidthTime = now;
@@ -852,18 +863,22 @@ namespace Tweeks
         {
             try
             {
-                string logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                string logPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     @"FortniteGame\Saved\Logs\FortniteGame.log");
                 if (!File.Exists(logPath))
                     return null;
 
-                var lines = File.ReadLines(logPath).Reverse().Take(500);
-                var ipRegex = new Regex(@"Connecting to.*?(\d+\.\d+\.\d+\.\d+)");
+                var lines = File.ReadLines(logPath).Reverse().Take(800);
+                var ipRegex = new Regex(@"(\d{1,3}(?:\.\d{1,3}){3})");
                 foreach (var line in lines)
                 {
-                    var match = ipRegex.Match(line);
-                    if (match.Success)
-                        return match.Groups[1].Value;
+                    if (line.Contains("Connecting to") || line.Contains("beacon_connecting_to"))
+                    {
+                        var match = ipRegex.Match(line);
+                        if (match.Success)
+                            return match.Groups[1].Value;
+                    }
                 }
             }
             catch { }
