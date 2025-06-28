@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.IO;
+using System.Text.RegularExpressions;
 
 
 namespace Tweeks
@@ -136,13 +137,13 @@ namespace Tweeks
                 string output = process.StandardOutput.ReadToEnd();
                 process.WaitForExit();
 
-                // מחפש שורה שמכילה את השם "TurboGodMode"
+                // Search for a line containing the name "TurboGodMode"
                 var lines = output.Split('\n');
                 foreach (var line in lines)
                 {
                     if (line.Contains(targetName))
                     {
-                        // דוגם את ה-GUID מהשורה
+                        // Extract the GUID from that line
                         int start = line.IndexOf(':');
                         int end = line.IndexOf('(');
                         if (start != -1 && end != -1 && end > start)
@@ -161,36 +162,45 @@ namespace Tweeks
             }
             else
             {
-                // 🆕 Not found – duplicate Ultimate and rename
-                RunCommand("cmd.exe", "/c powercfg /duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61");
-                RunCommand("cmd.exe", "/c powercfg -changename SCHEME_CURRENT \"TurboGodMode\"");
+                // 🆕 Create new scheme from scratch
+                string createOutput = RunCommandWithOutput("cmd.exe", $"/c powercfg /create \"{targetName}\"");
+                var match = Regex.Match(createOutput ?? string.Empty,
+                    "([A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})");
+                if (match.Success)
+                    foundGuid = match.Groups[1].Value;
+
+                if (string.IsNullOrEmpty(foundGuid))
+                {
+                    WriteError("Failed to create TurboGodMode power profile.");
+                    return;
+                }
 
                 // CPU tuning
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 100");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMIN 25");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMAXCORES 100");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR COREPARKINGMINCORES 100");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR CPMINCORES 100");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR PROCTHROTTLEMAX 100");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR PROCTHROTTLEMIN 25");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR COREPARKINGMAXCORES 100");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR COREPARKINGMINCORES 100");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PROCESSOR CPMINCORES 100");
 
                 // Disk
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_DISK DISKIDLE 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_DISK DISKIDLE 0");
 
                 // Sleep
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP STANDBYIDLE 0");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE 0");
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_SLEEP HYBRIDSLEEP 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP STANDBYIDLE 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP HIBERNATEIDLE 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_SLEEP HYBRIDSLEEP 0");
 
                 // USB
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_USB USBSELECTIVEPOWERSETTING 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_USB USBSELECTIVEPOWERSETTING 0");
 
                 // PCIe
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_PCIEXPRESS ASPM 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_PCIEXPRESS ASPM 0");
 
                 // Display
-                RunCommand("cmd.exe", "/c powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 0");
+                RunCommand("cmd.exe", $"/c powercfg -setacvalueindex {foundGuid} SUB_VIDEO VIDEOIDLE 0");
 
                 // Activate
-                RunCommand("cmd.exe", "/c powercfg /setactive SCHEME_CURRENT");
+                RunCommand("cmd.exe", $"/c powercfg /setactive {foundGuid}");
 
                 WriteColored("TurboGodMode profile created and activated successfully!", ConsoleColor.Green);
             }
@@ -335,8 +345,8 @@ namespace Tweeks
                     key?.SetValue("PowerThrottlingOff", 1, RegistryValueKind.DWord);
                 WriteColored("    √ Power settings optimized", ConsoleColor.Green);
 
-                // הוסר: RunCommand("powercfg", "/setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
-                // השורה הזו הייתה מגדירה את המחשב למצב ביצועים גבוהים
+                // Removed: RunCommand("powercfg", "/setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+                // This line would have set the system to High Performance mode
             }
             catch { WriteWarning("Power optimization partial"); }
         }
@@ -643,12 +653,14 @@ namespace Tweeks
                     Arguments = arguments,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
+                    RedirectStandardError = true,
                     CreateNoWindow = true
                 }))
                 {
                     string output = process?.StandardOutput.ReadToEnd();
+                    string error = process?.StandardError.ReadToEnd();
                     process?.WaitForExit(5000);
-                    return output;
+                    return string.IsNullOrEmpty(error) ? output : output + error;
                 }
             }
             catch { return null; }
