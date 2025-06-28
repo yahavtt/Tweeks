@@ -653,12 +653,14 @@ namespace Tweeks
                     Arguments = arguments,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
+                    RedirectStandardError = true,
                     CreateNoWindow = true
                 }))
                 {
                     string output = process?.StandardOutput.ReadToEnd();
+                    string error = process?.StandardError.ReadToEnd();
                     process?.WaitForExit(5000);
-                    return output;
+                    return string.IsNullOrEmpty(error) ? output : output + error;
                 }
             }
             catch { return null; }
