@@ -59,7 +59,9 @@ dotnet build Tweeks/Tweeks.csproj -nologo
 ## Network monitor notes
 
 The `NetworkOptimizer` component includes a live monitor for latency
-measurements. Starting from this version the tool attempts to detect
-Fortnite servers via active UDP connections before falling back to TCP or
-predefined addresses. This ensures the displayed ping more closely matches
-the in‑game value.
+measurements. It now performs multiple asynchronous pings to the detected
+game server and discards the highest and lowest results to reduce spikes.
+Packet loss is calculated over more samples and overall bandwidth usage is
+displayed to mimic the network debug overlay shown in‑game. This results in
+ping, loss and jitter values that much more closely mirror the statistics
+reported by the game itself.
