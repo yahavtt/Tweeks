@@ -37,6 +37,8 @@ namespace Tweeks
 
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> _lastRetryDisplayed = new Dictionary<string, int>();
+        private const int MaxTimeoutAttempts = 3;
 
         public NetworkOptimizer()
         {
@@ -737,14 +739,25 @@ namespace Tweeks
                     if (!_consecutiveTimeouts.ContainsKey(app))
                         _consecutiveTimeouts[app] = 0;
                     _consecutiveTimeouts[app]++;
-                    if (_consecutiveTimeouts[app] < 3)
-                        Console.WriteLine($"[-] {app,-12}: Retrying...");
-                    else
-                        Console.WriteLine($"[X] {app,-12}: Timeout");
+                    int attempt = _consecutiveTimeouts[app];
+                    if (!_lastRetryDisplayed.TryGetValue(app, out var last) || last != attempt)
+                    {
+                        if (attempt < MaxTimeoutAttempts)
+                            Console.WriteLine($"⟳ {app,-12}: Retrying ({attempt}/{MaxTimeoutAttempts})...");
+                        else
+                            Console.WriteLine($"❌ {app,-12}: Connection timed out");
+                        _lastRetryDisplayed[app] = attempt;
+                    }
+                    if (attempt >= MaxTimeoutAttempts)
+                    {
+                        _consecutiveTimeouts[app] = 0;
+                        _lastRetryDisplayed[app] = 0;
+                    }
                 }
                 else
                 {
                     _consecutiveTimeouts[app] = 0;
+                    _lastRetryDisplayed[app] = 0;
                     var jitter = CalculateJitter(app);
                     Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
                 }
