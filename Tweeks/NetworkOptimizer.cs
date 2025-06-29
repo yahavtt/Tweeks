@@ -30,10 +30,6 @@ namespace Tweeks
         private DateTime _lastDnsCheck = DateTime.MinValue;
         private readonly TimeSpan DnsCheckInterval = TimeSpan.FromSeconds(60);
 
-        private long _lastBytesSent = 0;
-        private long _lastBytesReceived = 0;
-        private DateTime _lastBandwidthTime = DateTime.UtcNow;
-        private double _lastBandwidthKbps = 0;
 
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
@@ -288,7 +284,7 @@ namespace Tweeks
             new AppInfo
             {
                 Name = "Fall Guys",
-                ProcessNames = new[] { "FallGuys_client", "FallGuysClient", "FallGuysLauncher" },
+                ProcessNames = new[] { "FallGuys_client", "FallGuys_client_game", "FallGuysClient", "FallGuysLauncher" },
                 Servers = new[]
                 {
                     "api.fallguys.com",
@@ -741,7 +737,6 @@ namespace Tweeks
 
         private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
-            double bw = GetTotalBandwidthKbps();
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
@@ -771,7 +766,7 @@ namespace Tweeks
                     _consecutiveTimeouts[app] = 0;
                     _lastRetryDisplayed[app] = 0;
                     var jitter = CalculateJitter(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | LOSS: {result.Item4,4:0}% | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -807,32 +802,6 @@ namespace Tweeks
             return jitter / (pings.Length - 1);
         }
 
-        private double GetTotalBandwidthKbps()
-        {
-            try
-            {
-                var interfaces = NetworkInterface.GetAllNetworkInterfaces()
-                    .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
-                long sent = 0;
-                long received = 0;
-                foreach (var ni in interfaces)
-                {
-                    var stats = ni.GetIPv4Statistics();
-                    sent += stats.BytesSent;
-                    received += stats.BytesReceived;
-                }
-                var now = DateTime.UtcNow;
-                var diffBytes = (sent - _lastBytesSent) + (received - _lastBytesReceived);
-                var seconds = (now - _lastBandwidthTime).TotalSeconds;
-                if (seconds > 0)
-                    _lastBandwidthKbps = diffBytes / seconds / 1024.0;
-                _lastBytesSent = sent;
-                _lastBytesReceived = received;
-                _lastBandwidthTime = now;
-                return _lastBandwidthKbps;
-            }
-            catch { return _lastBandwidthKbps; }
-        }
         private static string GetPingStatus(long ping)
         {
             if (ping <= 20) return "Excellent";
