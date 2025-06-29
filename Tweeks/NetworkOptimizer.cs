@@ -285,6 +285,18 @@ namespace Tweeks
                 },
                 Priority = 8
             },
+            new AppInfo
+            {
+                Name = "Fall Guys",
+                ProcessNames = new[] { "FallGuys_client", "FallGuysClient", "FallGuysLauncher" },
+                Servers = new[]
+                {
+                    "api.fallguys.com",
+                    "cdn.fallguys.com",
+                    "fallguys.com"
+                },
+                Priority = 9
+            },
         };
 
         private static readonly DnsServer[] OptimizedDnsServers =
