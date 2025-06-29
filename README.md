@@ -63,6 +63,12 @@ dotnet build Tweeks/Tweeks.csproj -nologo
 ./msbuild Tweeks/Tweeks.csproj /nologo
 ```
 
+### Troubleshooting
+If `./msbuild` prints "MSBuild not found" or compilation fails with `Metadata file /mscorlib.dll could not be found`, install the build tools:
+```bash
+sudo apt-get update
+sudo apt-get install -y dotnet-sdk-8.0 mono-devel
+```
 ## Network monitor notes
 
 The `NetworkOptimizer` component includes a live monitor for latency
