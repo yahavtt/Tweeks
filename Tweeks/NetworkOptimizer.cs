@@ -746,7 +746,9 @@ namespace Tweeks
                 {
                     _consecutiveTimeouts[app] = 0;
                     var jitter = CalculateJitter(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
+                    long avg = GetAveragePing(app);
+                    string avgDisplay = avg > 0 ? $" | Avg: {avg,3}ms" : "";
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms{avgDisplay} | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -852,18 +854,25 @@ namespace Tweeks
         {
             try
             {
-                string logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    @"FortniteGame\Saved\Logs\FortniteGame.log");
-                if (!File.Exists(logPath))
+                string logsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    @"FortniteGame\Saved\Logs");
+                if (!Directory.Exists(logsDir))
                     return null;
 
-                var lines = File.ReadLines(logPath).Reverse().Take(500);
+                var logFiles = Directory.GetFiles(logsDir, "FortniteGame*.log")
+                    .OrderByDescending(File.GetLastWriteTime)
+                    .Take(3);
                 var ipRegex = new Regex(@"Connecting to.*?(\d+\.\d+\.\d+\.\d+)");
-                foreach (var line in lines)
+
+                foreach (var file in logFiles)
                 {
-                    var match = ipRegex.Match(line);
-                    if (match.Success)
-                        return match.Groups[1].Value;
+                    var lines = File.ReadLines(file).Reverse().Take(500);
+                    foreach (var line in lines)
+                    {
+                        var match = ipRegex.Match(line);
+                        if (match.Success)
+                            return match.Groups[1].Value;
+                    }
                 }
             }
             catch { }
