@@ -30,11 +30,13 @@ namespace Tweeks
         private DateTime _lastDnsCheck = DateTime.MinValue;
         private readonly TimeSpan DnsCheckInterval = TimeSpan.FromSeconds(60);
 
+        private long _lastBytesSent = 0;
+        private long _lastBytesReceived = 0;
+        private DateTime _lastBandwidthTime = DateTime.UtcNow;
+        private double _lastBandwidthKbps = 0;
 
 
         private readonly Dictionary<string, int> _consecutiveTimeouts = new Dictionary<string, int>();
-        private readonly Dictionary<string, int> _lastRetryDisplayed = new Dictionary<string, int>();
-        private const int MaxTimeoutAttempts = 3;
 
         public NetworkOptimizer()
         {
@@ -280,18 +282,6 @@ namespace Tweeks
                     "cdn.marvelrivals.com"
                 },
                 Priority = 8
-            },
-            new AppInfo
-            {
-                Name = "Fall Guys",
-                ProcessNames = new[] { "FallGuys_client", "FallGuys_client_game", "FallGuysClient", "FallGuysLauncher" },
-                Servers = new[]
-                {
-                    "api.fallguys.com",
-                    "cdn.fallguys.com",
-                    "fallguys.com"
-                },
-                Priority = 9
             },
         };
 
@@ -600,34 +590,26 @@ namespace Tweeks
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
             const int attemptsPerServer = 5;
-            long bestAvg = long.MaxValue;
-            bool anySuccess = false;
+            var tasks = new List<Task<long>>();
 
             foreach (var server in servers)
             {
-                var pings = new List<long>();
                 for (int i = 0; i < attemptsPerServer; i++)
                 {
-                    var res = await SendPingAsync(server);
-                    if (res > 0)
-                        pings.Add(res);
-                    await Task.Delay(50);
+                    tasks.Add(SendPingAsync(server));
                 }
-
-                if (pings.Count == 0)
-                    continue;
-
-                anySuccess = true;
-                pings.Sort();
-                if (pings.Count > 2)
-                    pings = pings.Skip(1).Take(pings.Count - 2).ToList();
-
-                long avg = (long)pings.Average();
-                if (avg < bestAvg)
-                    bestAvg = avg;
             }
 
-            return anySuccess ? bestAvg : -1;
+            var results = (await Task.WhenAll(tasks)).Where(r => r > 0).ToList();
+            if (results.Count == 0)
+                return -1;
+            results.Sort();
+            if (results.Count > 2)
+            {
+                // drop lowest and highest to reduce impact of spikes
+                results = results.Skip(1).Take(results.Count - 2).ToList();
+            }
+            return (long)results.Average();
         }
         private void SetHighPriorityForRunningGames(HashSet<string> runningApps)
         {
@@ -745,6 +727,7 @@ namespace Tweeks
 
         private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
+            double bw = GetTotalBandwidthKbps();
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
@@ -754,28 +737,16 @@ namespace Tweeks
                     if (!_consecutiveTimeouts.ContainsKey(app))
                         _consecutiveTimeouts[app] = 0;
                     _consecutiveTimeouts[app]++;
-                    int attempt = _consecutiveTimeouts[app];
-                    if (!_lastRetryDisplayed.TryGetValue(app, out var last) || last != attempt)
-                    {
-                        if (attempt < MaxTimeoutAttempts)
-                            Console.WriteLine($"⟳ {app,-12}: Retrying ({attempt}/{MaxTimeoutAttempts})...");
-                        else
-                            Console.WriteLine($"❌ {app,-12}: Connection timed out");
-                        _lastRetryDisplayed[app] = attempt;
-                    }
-                    if (attempt >= MaxTimeoutAttempts)
-                    {
-                        _consecutiveTimeouts[app] = 0;
-                        _lastRetryDisplayed[app] = 0;
-                    }
+                    if (_consecutiveTimeouts[app] < 3)
+                        Console.WriteLine($"[-] {app,-12}: Retrying...");
+                    else
+                        Console.WriteLine($"[X] {app,-12}: Timeout");
                 }
                 else
                 {
                     _consecutiveTimeouts[app] = 0;
-                    _lastRetryDisplayed[app] = 0;
                     var jitter = CalculateJitter(app);
-                    var avg = GetAveragePing(app);
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Avg: {avg,3}ms | LOSS: {result.Item4,4:0}% | Jit: {jitter,4:0.#}ms");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -811,6 +782,32 @@ namespace Tweeks
             return jitter / (pings.Length - 1);
         }
 
+        private double GetTotalBandwidthKbps()
+        {
+            try
+            {
+                var interfaces = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
+                long sent = 0;
+                long received = 0;
+                foreach (var ni in interfaces)
+                {
+                    var stats = ni.GetIPv4Statistics();
+                    sent += stats.BytesSent;
+                    received += stats.BytesReceived;
+                }
+                var now = DateTime.UtcNow;
+                var diffBytes = (sent - _lastBytesSent) + (received - _lastBytesReceived);
+                var seconds = (now - _lastBandwidthTime).TotalSeconds;
+                if (seconds > 0)
+                    _lastBandwidthKbps = diffBytes / seconds / 1024.0;
+                _lastBytesSent = sent;
+                _lastBytesReceived = received;
+                _lastBandwidthTime = now;
+                return _lastBandwidthKbps;
+            }
+            catch { return _lastBandwidthKbps; }
+        }
         private static string GetPingStatus(long ping)
         {
             if (ping <= 20) return "Excellent";
