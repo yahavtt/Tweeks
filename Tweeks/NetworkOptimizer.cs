@@ -414,6 +414,24 @@ namespace Tweeks
                     }
                 }
 
+                if (runningApps.Contains("Epic Games"))
+                {
+                    var ip = TryDetectEpicGamesServer();
+                    var epicInfo = Apps.FirstOrDefault(a => a.Name == "Epic Games");
+                    if (string.IsNullOrEmpty(ip))
+                    {
+                        Console.WriteLine("Fallback for Epic Games, servers count: " + (epicInfo?.Servers?.Length ?? 0));
+                        if (!activeServers.Any(t => t.Item1 == "Epic Games"))
+                            activeServers.Add(new Tuple<string, string[]>("Epic Games", epicInfo?.Servers?.Length > 0 ? epicInfo.Servers : FallbackServers));
+                    }
+                    else
+                    {
+                        Console.WriteLine("Detected Epic Games server " + ip);
+                        activeServers.RemoveAll(t => t.Item1 == "Epic Games");
+                        activeServers.Add(new Tuple<string, string[]>("Epic Games", new[] { ip }));
+                    }
+                }
+
                 // אם Counter-Strike 2 פתוח – ננסה לזהות שרת פעיל
                 if (runningApps.Contains("Counter-Strike 2"))
                 {
@@ -441,11 +459,13 @@ namespace Tweeks
 
                     if (!string.IsNullOrEmpty(voiceIp))
                     {
+                        Console.WriteLine("Detected Discord voice server " + voiceIp);
                         // מצא IP של שרת קול – תן פינג אמיתי
                         activeServers.Add(new Tuple<string, string[]>("Discord", new[] { voiceIp }));
                     }
                     else
                     {
+                        Console.WriteLine("Fallback for Discord voice (gateway)");
                         // לא נמצא IP של קול – פינג לשרת גיבוי (יותר דומה למציאות מה-6ms)
                         activeServers.Add(new Tuple<string, string[]>("Discord", new[] { "gateway.discord.gg" }));
                     }
@@ -589,26 +609,25 @@ namespace Tweeks
 
         private async Task<long> GetPingToMultipleServers(string[] servers)
         {
-            const int attemptsPerServer = 5;
-            var tasks = new List<Task<long>>();
+            const int attemptsPerServer = 4;
+            var results = new List<long>();
 
             foreach (var server in servers)
             {
                 for (int i = 0; i < attemptsPerServer; i++)
                 {
-                    tasks.Add(SendPingAsync(server));
+                    var r = await SendPingAsync(server);
+                    if (r > 0)
+                        results.Add(r);
+                    await Task.Delay(50);
                 }
             }
 
-            var results = (await Task.WhenAll(tasks)).Where(r => r > 0).ToList();
             if (results.Count == 0)
                 return -1;
             results.Sort();
             if (results.Count > 2)
-            {
-                // drop lowest and highest to reduce impact of spikes
                 results = results.Skip(1).Take(results.Count - 2).ToList();
-            }
             return (long)results.Average();
         }
         private void SetHighPriorityForRunningGames(HashSet<string> runningApps)
@@ -691,7 +710,9 @@ namespace Tweeks
                 if (ip == null) return -1;
                 using (var ping = new Ping())
                 {
-                    var reply = await ping.SendPingAsync(ip, timeoutMs);
+                    var options = new PingOptions { DontFragment = true };
+                    byte[] buffer = new byte[32];
+                    var reply = await ping.SendPingAsync(ip, timeoutMs, buffer, options);
                     return reply.Status == IPStatus.Success ? reply.RoundtripTime : -1;
                 }
             }
@@ -727,7 +748,6 @@ namespace Tweeks
 
         private void DisplayResults(Tuple<string, long, bool, double>[] results)
         {
-            double bw = GetTotalBandwidthKbps();
             foreach (var result in results.OrderBy(r => r.Item1))
             {
                 string app = result.Item1;
@@ -748,7 +768,7 @@ namespace Tweeks
                     var jitter = CalculateJitter(app);
                     long avg = GetAveragePing(app);
                     string avgDisplay = avg > 0 ? $" | Avg: {avg,3}ms" : "";
-                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms{avgDisplay} | Loss: {result.Item4,4:0}% | BW: {bw,6:0.#} KB/s | Jit: {jitter,4:0.#}ms");
+                    Console.WriteLine($"[√] {app,-12}: {result.Item2,3}ms{avgDisplay} | Loss: {result.Item4,4:0}% | Jit: {jitter,4:0.#}ms");
                 }
             }
         }
@@ -873,6 +893,25 @@ namespace Tweeks
                         if (match.Success)
                             return match.Groups[1].Value;
                     }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private string TryDetectEpicGamesServer()
+        {
+            try
+            {
+                var procs = Process.GetProcessesByName("EpicGamesLauncher");
+                if (procs.Length == 0)
+                    procs = Process.GetProcessesByName("EpicWebHelper");
+
+                foreach (var proc in procs)
+                {
+                    var ip = GetGameServerIp(proc.Id);
+                    if (!string.IsNullOrEmpty(ip))
+                        return ip;
                 }
             }
             catch { }
