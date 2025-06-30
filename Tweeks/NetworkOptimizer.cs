@@ -734,28 +734,30 @@ namespace Tweeks
         private async Task<PingStats> MeasurePingAsync(string server)
         {
             const int attempts = 10;
-            List<long> times = new();
+            List<long> times = new List<long>();
             int lost = 0;
 
             var address = await ResolveHostAsync(server);
             if (address == null) return new PingStats { PacketLoss = 100 };
 
-            using var ping = new Ping();
-            for (int i = 0; i < attempts; i++)
+            using (var ping = new Ping())
             {
-                try
+                for (int i = 0; i < attempts; i++)
                 {
-                    var reply = await ping.SendPingAsync(address, 1000);
-                    if (reply.Status == IPStatus.Success)
-                        times.Add(reply.RoundtripTime);
-                    else
+                    try
+                    {
+                        var reply = await ping.SendPingAsync(address, 1000);
+                        if (reply.Status == IPStatus.Success)
+                            times.Add(reply.RoundtripTime);
+                        else
+                            lost++;
+                    }
+                    catch
+                    {
                         lost++;
+                    }
+                    await Task.Delay(100);
                 }
-                catch
-                {
-                    lost++;
-                }
-                await Task.Delay(100);
             }
 
             if (times.Count == 0)
