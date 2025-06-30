@@ -486,6 +486,7 @@ namespace Tweeks
                 Console.WriteLine("│     Press Q, ESC,  to exit monitor          │");
                 Console.WriteLine("└─────────────────────────────────────────────┘\n");
                 DisplayResults(results);
+                Console.WriteLine($"Bandwidth: {GetTotalBandwidthKbps():F0} kbps");
                 Console.WriteLine($"\nNext check in {intervalSeconds}s... (Q/ESC/ to exit)");
                 await WaitWithKeyCheck(intervalSeconds);
             }
@@ -552,10 +553,14 @@ namespace Tweeks
 
         private async Task<Tuple<string, long, bool, double>> MonitorAppAsync(string appName, string[] servers)
         {
-            long ping = await GetPingToMultipleServers(servers);
-            UpdatePingHistory(appName, ping);
-            double loss = servers.Length > 0 ? await GetPacketLossAsync(servers[0]) : 0;
-            return new Tuple<string, long, bool, double>(appName, ping, ping > 0, loss);
+            if (servers == null || servers.Length == 0)
+                return new Tuple<string, long, bool, double>(appName, -1, false, 100);
+
+            var stats = await MeasurePingAsync(servers[0]);
+            if (stats.Average > 0)
+                UpdatePingHistory(appName, (long)stats.Average);
+
+            return new Tuple<string, long, bool, double>(appName, (long)stats.Average, stats.Average > 0, stats.PacketLoss);
         }
         private string TryDetectRobloxServer()
         {
@@ -724,6 +729,49 @@ namespace Tweeks
             {
                 return -1;
             }
+        }
+
+        private async Task<PingStats> MeasurePingAsync(string server)
+        {
+            const int attempts = 10;
+            List<long> times = new();
+            int lost = 0;
+
+            var address = await ResolveHostAsync(server);
+            if (address == null) return new PingStats { PacketLoss = 100 };
+
+            using var ping = new Ping();
+            for (int i = 0; i < attempts; i++)
+            {
+                try
+                {
+                    var reply = await ping.SendPingAsync(address, 1000);
+                    if (reply.Status == IPStatus.Success)
+                        times.Add(reply.RoundtripTime);
+                    else
+                        lost++;
+                }
+                catch
+                {
+                    lost++;
+                }
+                await Task.Delay(100);
+            }
+
+            if (times.Count == 0)
+                return new PingStats { PacketLoss = 100 };
+
+            double avg = times.Average();
+            double jitter = CalculateJitter(times, avg);
+            double loss = 100.0 * lost / attempts;
+            return new PingStats { Average = avg, Jitter = jitter, PacketLoss = loss };
+        }
+
+        private static double CalculateJitter(List<long> samples, double average)
+        {
+            if (samples.Count <= 1) return 0;
+            double sumSquares = samples.Sum(t => Math.Pow(t - average, 2));
+            return Math.Sqrt(sumSquares / samples.Count);
         }
 
         // ===== Calculate packet loss percentage =====
@@ -921,6 +969,10 @@ namespace Tweeks
 
         private string GetGameServerIp(int processId)
         {
+            var netstatIp = DetectTcpRemoteByNetstat(processId);
+            if (!string.IsNullOrEmpty(netstatIp))
+                return netstatIp;
+
             try
             {
                 var ipProps = IPGlobalProperties.GetIPGlobalProperties();
@@ -930,7 +982,7 @@ namespace Tweeks
                     if (conn.State == TcpState.Established &&
                         conn.LocalEndPoint.Port > 1000 &&
                         conn.RemoteEndPoint.AddressFamily == AddressFamily.InterNetwork &&
-                        conn.RemoteEndPoint.Port >= 3000 && conn.RemoteEndPoint.Port <= 65535) // allow full ephemeral range
+                        conn.RemoteEndPoint.Port >= 3000 && conn.RemoteEndPoint.Port <= 65535)
                     {
                         var ip = conn.RemoteEndPoint.Address.ToString();
                         if (!IsPrivateIp(IPAddress.Parse(ip)))
@@ -1130,6 +1182,41 @@ namespace Tweeks
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private string DetectTcpRemoteByNetstat(int processId)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netstat.exe",
+                    Arguments = "-n -p tcp -o",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+
+                using (var process = Process.Start(psi))
+                {
+                    string output = process.StandardOutput.ReadToEnd();
+                    process.WaitForExit(1500);
+                    var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    var regex = new Regex(@"^\s*TCP\s+[\d.:]+\s+([\d.]+):\d+\s+ESTABLISHED\s+" + processId + "$", RegexOptions.IgnoreCase);
+                    foreach (var line in lines)
+                    {
+                        var m = regex.Match(line);
+                        if (m.Success)
+                        {
+                            var ip = m.Groups[1].Value;
+                            if (IPAddress.TryParse(ip, out var addr) && !IsPrivateIp(addr))
+                                return ip;
                         }
                     }
                 }
@@ -1488,6 +1575,13 @@ namespace Tweeks
                 Name = name;
                 Priority = priority;
             }
+        }
+
+        public class PingStats
+        {
+            public double Average { get; set; }
+            public double Jitter { get; set; }
+            public double PacketLoss { get; set; }
         }
         public class CircularBuffer<T>
         {
