@@ -734,11 +734,35 @@ namespace Tweeks
         private async Task<PingStats> MeasurePingAsync(string server)
         {
             const int attempts = 10;
+
+            List<long> times = new List<long>();
+
             List<long> times = new();
+
             int lost = 0;
 
             var address = await ResolveHostAsync(server);
             if (address == null) return new PingStats { PacketLoss = 100 };
+
+
+            using (var ping = new Ping())
+            {
+                for (int i = 0; i < attempts; i++)
+                {
+                    try
+                    {
+                        var reply = await ping.SendPingAsync(address, 1000);
+                        if (reply.Status == IPStatus.Success)
+                            times.Add(reply.RoundtripTime);
+                        else
+                            lost++;
+                    }
+                    catch
+                    {
+                        lost++;
+                    }
+                    await Task.Delay(100);
+                }
 
             using var ping = new Ping();
             for (int i = 0; i < attempts; i++)
@@ -756,6 +780,7 @@ namespace Tweeks
                     lost++;
                 }
                 await Task.Delay(100);
+
             }
 
             if (times.Count == 0)

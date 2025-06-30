@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Simple wrapper to invoke MSBuild in this environment
-if command -v dotnet >/dev/null 2>&1; then
-    exec dotnet msbuild "$@"
-elif command -v msbuild >/dev/null 2>&1; then
+if command -v msbuild >/dev/null 2>&1; then
     exec msbuild "$@"
+elif command -v dotnet >/dev/null 2>&1; then
+    exec dotnet msbuild "$@"
 elif command -v xbuild >/dev/null 2>&1; then
     exec xbuild "$@"
 else
