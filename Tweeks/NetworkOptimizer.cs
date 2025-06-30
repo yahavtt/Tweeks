@@ -72,13 +72,13 @@ namespace Tweeks
 
                 Priority = 10
             },
-            new AppInfo
-            {
-                Name = "Discord",
-                ProcessNames = new[] { "Discord", "DiscordCanary", "DiscordPTB" },
-                Servers = new[] { "discord.com", "gateway.discord.gg" },
-                Priority = 8
-            },
+            //new AppInfo
+            //{
+            //    Name = "Discord",
+            //    ProcessNames = new[] { "Discord", "DiscordCanary", "DiscordPTB" },
+            //    Servers = new[] { "discord.com", "gateway.discord.gg" },
+            //    Priority = 8
+            //},
             new AppInfo
             {
                 Name = "Fortnite",
@@ -451,25 +451,25 @@ namespace Tweeks
                     }
                 }
 
-                // אם Discord פתוח – נסה לזהות שרת קול ולמדוד אליו פינג
-                if (runningApps.Contains("Discord"))
-                {
-                    var voiceIp = TryDetectDiscordVoiceServer();
-                    activeServers.RemoveAll(t => t.Item1 == "Discord");
+                //// אם Discord פתוח – נסה לזהות שרת קול ולמדוד אליו פינג
+                //if (runningApps.Contains("Discord"))
+                //{
+                //    var voiceIp = TryDetectDiscordVoiceServer();
+                //    activeServers.RemoveAll(t => t.Item1 == "Discord");
 
-                    if (!string.IsNullOrEmpty(voiceIp))
-                    {
-                        Console.WriteLine("Detected Discord voice server " + voiceIp);
-                        // מצא IP של שרת קול – תן פינג אמיתי
-                        activeServers.Add(new Tuple<string, string[]>("Discord", new[] { voiceIp }));
-                    }
-                    else
-                    {
-                        Console.WriteLine("Fallback for Discord voice (gateway)");
-                        // לא נמצא IP של קול – פינג לשרת גיבוי (יותר דומה למציאות מה-6ms)
-                        activeServers.Add(new Tuple<string, string[]>("Discord", new[] { "gateway.discord.gg" }));
-                    }
-                }
+                //    if (!string.IsNullOrEmpty(voiceIp))
+                //    {
+                //        Console.WriteLine("Detected Discord voice server " + voiceIp);
+                //        // מצא IP של שרת קול – תן פינג אמיתי
+                //        activeServers.Add(new Tuple<string, string[]>("Discord", new[] { voiceIp }));
+                //    }
+                //    else
+                //    {
+                //        Console.WriteLine("Fallback for Discord voice (gateway)");
+                //        // לא נמצא IP של קול – פינג לשרת גיבוי (יותר דומה למציאות מה-6ms)
+                //        activeServers.Add(new Tuple<string, string[]>("Discord", new[] { "gateway.discord.gg" }));
+                //    }
+                //}
 
                 var monitorTasks = activeServers.Select(server => MonitorAppAsync(server.Item1, server.Item2));
                 var results = await Task.WhenAll(monitorTasks);
@@ -943,93 +943,93 @@ namespace Tweeks
         }
 
 
-        // ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
-        private string TryDetectDiscordVoiceServer()
-        {
-            var logIp = TryDetectDiscordVoiceServerFromLogs();
-            if (!string.IsNullOrEmpty(logIp))
-                return logIp;
+        //// ===== זיהוי כתובת שרת דיסקורד קולי מתוך תהליך Discord (UDP) =====
+        //private string TryDetectDiscordVoiceServer()
+        //{
+        //    var logIp = TryDetectDiscordVoiceServerFromLogs();
+        //    if (!string.IsNullOrEmpty(logIp))
+        //        return logIp;
 
-            try
-            {
-                string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
-                foreach (string procName in procNames)
-                {
-                    var procs = Process.GetProcessesByName(procName);
-                    foreach (var proc in procs)
-                    {
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = "netstat.exe",
-                            Arguments = "-ano -p udp",
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true,
-                            CreateNoWindow = true
-                        };
+        //    try
+        //    {
+        //        string[] procNames = { "Discord", "DiscordCanary", "DiscordPTB" };
+        //        foreach (string procName in procNames)
+        //        {
+        //            var procs = Process.GetProcessesByName(procName);
+        //            foreach (var proc in procs)
+        //            {
+        //                var psi = new ProcessStartInfo
+        //                {
+        //                    FileName = "netstat.exe",
+        //                    Arguments = "-ano -p udp",
+        //                    UseShellExecute = false,
+        //                    RedirectStandardOutput = true,
+        //                    CreateNoWindow = true
+        //                };
 
-                        using (var process = Process.Start(psi))
-                        {
-                            string output = process.StandardOutput.ReadToEnd();
-                            process.WaitForExit(1500);
-                            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        //                using (var process = Process.Start(psi))
+        //                {
+        //                    string output = process.StandardOutput.ReadToEnd();
+        //                    process.WaitForExit(1500);
+        //                    var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-                            foreach (var line in lines)
-                            {
-                                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                // UDP rows contain four tokens. PID is at index 3.
-                                if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    if (int.TryParse(parts[3], out int pid) && pid == proc.Id)
-                                    {
-                                        string remoteEndpoint = parts[2];
-                                        var ipPort = remoteEndpoint.Split(':');
-                                        if (ipPort.Length == 2)
-                                        {
-                                            string ip = ipPort[0];
-                                            if (IPAddress.TryParse(ip, out IPAddress address))
-                                            {
-                                                if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
-                                                {
-                                                    // מצאנו IP חיצוני פעיל - כנראה Voice
-                                                    return ip;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-            return null;
-        }
+        //                    foreach (var line in lines)
+        //                    {
+        //                        var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        //                        // UDP rows contain four tokens. PID is at index 3.
+        //                        if (parts.Length >= 4 && parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase))
+        //                        {
+        //                            if (int.TryParse(parts[3], out int pid) && pid == proc.Id)
+        //                            {
+        //                                string remoteEndpoint = parts[2];
+        //                                var ipPort = remoteEndpoint.Split(':');
+        //                                if (ipPort.Length == 2)
+        //                                {
+        //                                    string ip = ipPort[0];
+        //                                    if (IPAddress.TryParse(ip, out IPAddress address))
+        //                                    {
+        //                                        if (!IPAddress.IsLoopback(address) && !IsPrivateIp(address))
+        //                                        {
+        //                                            // מצאנו IP חיצוני פעיל - כנראה Voice
+        //                                            return ip;
+        //                                        }
+        //                                    }
+        //                                }
+        //                            }
+        //                        }
+        //                    }
+        //                }
+        //            }
+        //        }
+        //    }
+        //    catch { }
+        //    return null;
+        //}
 
-        // ===== Detect Discord voice server from logs =====
-        private string TryDetectDiscordVoiceServerFromLogs()
-        {
-            try
-            {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "logs");
-                if (!Directory.Exists(dir))
-                    return null;
+        //// ===== Detect Discord voice server from logs =====
+        //private string TryDetectDiscordVoiceServerFromLogs()
+        //{
+        //    try
+        //    {
+        //        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "logs");
+        //        if (!Directory.Exists(dir))
+        //            return null;
 
-                var file = Directory.GetFiles(dir, "*.log").OrderByDescending(f => f).FirstOrDefault();
-                if (file == null) return null;
+        //        var file = Directory.GetFiles(dir, "*.log").OrderByDescending(f => f).FirstOrDefault();
+        //        if (file == null) return null;
 
-                var lines = File.ReadLines(file).Reverse().Take(300);
-                var ipRegex = new Regex(@"voice\/([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)");
-                foreach (var line in lines)
-                {
-                    var m = ipRegex.Match(line);
-                    if (m.Success)
-                        return m.Groups[1].Value;
-                }
-            }
-            catch { }
-            return null;
-        }
+        //        var lines = File.ReadLines(file).Reverse().Take(300);
+        //        var ipRegex = new Regex(@"voice\/([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)");
+        //        foreach (var line in lines)
+        //        {
+        //            var m = ipRegex.Match(line);
+        //            if (m.Success)
+        //                return m.Groups[1].Value;
+        //        }
+        //    }
+        //    catch { }
+        //    return null;
+        //}
 
         // ===== זיהוי שרת Counter-Strike 2 מתוך התהליך (UDP/TCP) =====
         private string TryDetectCounterStrikeServer()
